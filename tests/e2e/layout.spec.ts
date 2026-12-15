@@ -59,6 +59,8 @@ test('ten occupied seats fit on the smallest phone', async ({page}) => {
   await expect(page.getByText('10 of 10 seats filled')).toBeVisible();
   await page.getByRole('button',{name:'Start game'}).click();
   await expect(page.locator('.felt-seat')).toHaveCount(10);
+  await expect(page.getByRole('banner').getByRole('button', {name:'Leave table'})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const boxes = await page.locator('.felt-seat, .felt-community, .felt-hand').evaluateAll(nodes => nodes.map(node => {
     const rect = node.getBoundingClientRect();
     return { left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom };

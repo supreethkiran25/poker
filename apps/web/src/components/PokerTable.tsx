@@ -86,6 +86,9 @@ export function PokerTable({
         {onToggleMute && <button className="club-icon" aria-label={isVoiceActive && !isMuted ? 'Mute microphone' : 'Enable microphone'} onClick={onToggleMute}>{isVoiceActive && !isMuted ? <Mic size={18}/> : <MicOff size={18}/>}</button>}
         {onOpenChat && <button className="club-icon" aria-label="Table chat" onClick={onOpenChat}><MessageSquare size={18}/>{unreadChatCount > 0 && <b className="table-unread">{unreadChatCount}</b>}</button>}
         <button className="club-icon" aria-label="Table menu" onClick={() => setPanel('menu')}><MoreHorizontal size={22}/></button>
+        <button className="club-button table-leave" aria-label="Leave table" onClick={() => setPanel('leave')}>
+          <LogOut size={16} aria-hidden="true"/> Leave
+        </button>
       </div>
     </header>
     <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers}/>
@@ -105,7 +108,7 @@ export function PokerTable({
         }}>{me?.isHost ? 'Deal next hand' : myReady ? 'Ready ✓' : 'Ready'}</button>
       </div></div> :
         <ActionBar key={gameState.actionRevision ?? gameState.activePlayerId} onAction={onAction} pot={gameState.pot}
-          currentBet={gameState.currentBet} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
+          currentBet={gameState.currentBet} smallBlind={roomState.config.smallBlind} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
     </footer>
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
       {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
@@ -118,7 +121,6 @@ export function PokerTable({
       <button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={17}/> Game rules</button>
       <button className="club-button" onClick={() => setPanel('settings')}><Settings size={17}/> Table settings</button>
       <button className="club-button" onClick={onMinimize}><House size={17}/> Back to home</button>
-      <button className="club-button" onClick={() => setPanel('leave')}><LogOut size={17}/> Leave table</button>
     </div></Sheet>}
     {panel === 'invite' && <Sheet title="Invite friends" onClose={close}><div className="club-form">
       <label htmlFor="table-invite">Table {roomState.code} invite link</label><input id="table-invite" value={roomInvite(roomState.code)} readOnly onFocus={event => event.target.select()}/>
@@ -129,7 +131,7 @@ export function PokerTable({
       readyPlayerCount={roomState.nextHandReadyPlayerIds?.length ?? 0} totalActivePlayerCount={gameState.players.filter(player => player.chips > 0).length}
       onReadyForNext={() => onReadyForNextHand?.(!myReady)} onDealNext={onDealNextHand} onRebuy={() => setPanel('rebuy')} onClose={close}/>}
     {panel === 'rebuy' && <RebuyModal startingChips={roomState.config.startingChips} practice={practice} isOpen onClose={close}
-      onRebuy={amount => { close(); onRebuyChips?.(amount); }} onLeave={() => setPanel('leave')}/>}
+      onRebuy={amount => { close(); onRebuyChips?.(amount); }}/>}
     {panel === 'history' && <HandHistoryModal roomCode={roomState.code} onClose={close}/>}
     {panel === 'rules' && <RulesModal onClose={close}/>}
     {panel === 'settings' && <TableSettingsModal roomCode={roomState.code} isHost={Boolean(me?.isHost)}

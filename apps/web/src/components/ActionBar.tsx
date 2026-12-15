@@ -6,11 +6,12 @@ interface ActionBarProps {
   legalActions: LegalAction[];
   pot: number;
   currentBet: number;
+  smallBlind: number;
   blocked: boolean;
   onAction: (type: ActionType, amount?: number) => void;
 }
 
-export function ActionBar({ legalActions, pot, currentBet, blocked, onAction }: ActionBarProps) {
+export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, onAction }: ActionBarProps) {
   const raise = legalActions.find(action => action.type === 'raise' || action.type === 'bet');
   const minimum = raise?.minAmount ?? 0;
   const maximum = raise?.maxAmount ?? minimum;
@@ -18,6 +19,13 @@ export function ActionBar({ legalActions, pot, currentBet, blocked, onAction }: 
   const [confirmAllIn, setConfirmAllIn] = useState(false);
   const amount = Number(input);
   const valid = input !== '' && Number.isInteger(amount) && amount >= minimum && amount <= maximum;
+  // The final stop is the stack cap, even when it falls between blind increments.
+  const lastFullStep = Math.floor((maximum - minimum) / smallBlind);
+  const lastStep = Math.ceil((maximum - minimum) / smallBlind);
+  const nearestFullStep = Math.min(lastFullStep, Math.round((amount - minimum) / smallBlind));
+  const sliderPosition = !valid ? 0 : maximum - amount <= Math.abs(minimum + nearestFullStep * smallBlind - amount)
+    ? lastStep : nearestFullStep;
+  const sliderAmount = Math.min(maximum, minimum + sliderPosition * smallBlind);
   if (!legalActions.length) return null;
   const check = legalActions.find(action => action.type === 'check');
   const call = legalActions.find(action => action.type === 'call');
@@ -41,12 +49,12 @@ export function ActionBar({ legalActions, pot, currentBet, blocked, onAction }: 
         className="bet-slider"
         type="range"
         aria-label={raise.type === 'raise' ? 'Raise amount slider' : 'Bet amount slider'}
-        aria-valuetext={formatChips(valid ? amount : minimum)}
-        min={minimum}
-        max={maximum}
+        aria-valuetext={formatChips(sliderAmount)}
+        min={0}
+        max={lastStep}
         step={1}
-        value={valid ? amount : minimum}
-        onChange={event => pickAmount(Number(event.target.value))}
+        value={sliderPosition}
+        onChange={event => pickAmount(minimum + Number(event.target.value) * smallBlind)}
         disabled={blocked}
       />}
       <div className="bet-presets" aria-label="Bet size shortcuts">

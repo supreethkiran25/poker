@@ -1,8 +1,9 @@
 .table-screen { color: var(--club-text); background: var(--club-bg); min-height: 100dvh; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
 .table-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 62px; padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); border-bottom: 1px solid var(--club-line); }
-.table-toolbar h1 { font-size: clamp(15px, 2.4vw, 19px); font-weight: 700; }
+.table-toolbar h1 { overflow-wrap: anywhere; font-size: clamp(15px, 2.4vw, 19px); font-weight: 700; }
 .table-toolbar small { color: var(--club-muted); font-size: 11px; }
-.table-toolbar-actions { display: flex; align-items: center; gap: 5px; }
+.table-toolbar-actions { display: flex; flex: none; align-items: center; gap: 5px; }
+.table-toolbar-actions .table-leave { gap: 5px; padding-inline: 8px; font-size: 12px; }
 .table-toolbar-actions .club-icon { position: relative; }
 .table-unread { position: absolute; top: 1px; right: 2px; min-width: 15px; padding-inline: 2px; border-radius: 8px; color: #161713; background: var(--club-accent); font-size: 10px; text-align: center; }
 .felt-arena { flex: 1; display: grid; place-items: center; min-width: 0; padding: 12px max(8px, env(safe-area-inset-right)) 10px max(8px, env(safe-area-inset-left)); }
@@ -12,7 +13,10 @@
 .felt-opponents { display: contents; }
 .felt-opponent { grid-area: var(--seat-y) / var(--seat-x); position: relative; width: min(100%,136px); justify-self: center; }
 .felt-seat { background: #18231e; border: 1px solid #496052; border-radius: 10px; max-width: 100%; padding: 5px 6px; font-size: 12px; color: var(--club-text); }
-.felt-seat[data-turn="true"], .felt-seat[data-winner="true"] { border-color: var(--club-accent); }
+.felt-seat[data-turn="true"] { border-color: var(--club-accent); }
+.felt-seat[data-winner="true"] { border-color: #f0d497; background: #30291a; box-shadow: 0 0 0 1px #f0d497; }
+.felt-seat[data-winner="true"] .felt-avatar, .felt-winner-label { background: #f0d497; color: #302411; }
+.felt-winner-label { border-radius: 3px; padding: 1px 4px; font-weight: 750; }
 .felt-seat-line { display: flex; gap: 5px; align-items: center; min-width: 0; }
 .felt-avatar { width: 24px; height: 24px; flex: none; background: #34473e; color: #e8d5ab; border-radius: 50%; display: grid; place-items: center; }
 .felt-name { display: block; flex: 1; min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-weight: 650; line-height: 1.15; }
@@ -20,7 +24,8 @@
 .felt-seat-detail { display: flex; flex-wrap: wrap; align-content: start; gap: 1px 5px; min-height: 13px; margin-top: 2px; color: #b8c7bc; line-height: 1.1; text-transform: capitalize; font-size: 10px; }
 .felt-seat-detail abbr { text-decoration: none; color: #f0d497; font-weight: 700; }
 .felt-reveal { position: absolute; left: 50%; top: calc(100% + 2px); translate: -50% 0; display: flex; z-index: 2; gap: 3px; }
-.felt-reveal .play-card { width: 22px; height: 31px; font-size: 11px; }
+.felt-reveal .play-card { width: 40px; height: 56px; }
+.felt-reveal .play-card-index { font-size: clamp(13px, 38cqw, 16px); }
 .felt-board { grid-area: 2 / 2 / 4 / 5; padding-top: 24px; display: grid; justify-items: center; gap: 9px; text-align: center; min-width: 0; }
 .felt-street { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 5px 11px; color: #e5eee6; }
 .felt-street strong { color: #eed7a7; font-weight: 750; }
@@ -40,21 +45,33 @@
 .table-actions button { min-height: 44px; }
 .table-actions input[type="number"] { font-size: 16px; }
 @media (max-width: 740px) {
-  .table-toolbar { min-height: 52px; }
+  .table-toolbar { min-height: 56px; }
+  .table-toolbar h1 { font-size: 16px; }
+  .table-toolbar small { font-size: 12px; }
+  .table-toolbar-actions { gap: 4px; }
   .felt-arena { display: flex; align-items: stretch; justify-content: center; }
-  .felt-layout { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-height: min(410px, calc(100dvh - 134px)); padding: clamp(14px, 5dvh, 46px) 5px 12px; gap: 12px; }
+  .felt-layout { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-height: 0; padding: 14px 5px 12px; gap: 14px; }
   .felt-surface { inset: 9% 0 0; border-radius: 38% / 25%; border-width: 6px; padding: 10px; }
   .felt-opponents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
   .felt-opponent { grid-area: auto; width: 100%; }
   .felt-opponent:only-child { grid-column: 2; }
-  .felt-seat { padding: 4px; font-size: 11px; }
+  .felt-seat { padding: 5px; font-size: 13px; }
+  .felt-seat-line { gap: 4px; align-items: flex-start; }
+  .felt-name { white-space: normal; overflow-wrap: anywhere; }
+  .felt-name small { font-size: 12px; }
   .felt-avatar { width: 18px; height: 18px; font-size: 12px; }
-  .felt-seat-detail { font-size: 9px; }
+  .felt-seat-detail { font-size: 11px; line-height: 1.25; }
   .felt-reveal { position: static; display: flex; justify-content: center; margin-top: 3px; translate: none; }
+  .felt-reveal .play-card { width: 34px; height: 48px; }
   .felt-board { padding: 0; margin: auto 0; gap: 6px; }
-  .felt-community { width: min(100% - 24px, 280px); gap: 5px; }
-  .felt-self .play-card { width: 39px; height: 55px; font-size: 16px; }
-  .felt-self .felt-seat { min-width: 85px; }
+  .felt-community { width: min(100% - 12px, 340px); gap: 5px; }
+  .felt-street { font-size: 17px; }
+  .felt-turn { font-size: 14px; }
+  .felt-community .play-card-index, .felt-hand .play-card-index { font-size: clamp(17px, 37cqw, 25px); }
+  .felt-self .play-card { width: 47px; height: 67px; }
+  .felt-self .felt-seat { min-width: 96px; }
+  .felt-equity { font-size: 12px; }
+  .table-actions { position: static; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   input:not([type="checkbox"]):not([type="range"]) { font-size: 16px !important; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
@@ -81,6 +98,10 @@
 .bet-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .bet-row button { flex: 1 1 auto; }
 .bet-row button, .bet-presets button, .bet-sizing { font-size: 12px; }
+@media (max-width: 740px) {
+  .bet-row button, .bet-sizing, .table-next button { font-size: 14px; }
+  .bet-presets button, .table-result > span { font-size: 13px; }
+}
 @media (max-width: 400px) {
   .bet-amount-field { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .bet-size-area { gap: 3px; }

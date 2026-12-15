@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Coins, Shield, ArrowRight, ArrowLeft, X, LogOut, Plus, RotateCcw, Check } from 'lucide-react';
+import { Coins, Shield, ArrowRight, ArrowLeft, X, Plus, RotateCcw, Check } from 'lucide-react';
 import { formatChips, VIRTUAL_CURRENCY_DISCLAIMER } from '@poker/shared';
 import { soundManager } from '../audio/sound-manager.js';
 import { useAccountWallet } from '../utils/accountWallet.js';
@@ -9,7 +9,6 @@ interface RebuyModalProps {
   startingChips: number;
   practice?: boolean;
   onRebuy: (amount: number) => void;
-  onLeave: () => void;
   isOpen: boolean;
   onClose?: () => void;
 }
@@ -18,7 +17,6 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
   startingChips,
   practice = false,
   onRebuy,
-  onLeave,
   isOpen,
   onClose,
 }) => {
@@ -272,15 +270,6 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
           </button>
         )}
 
-        {/* Leave Table alternative */}
-        <button
-          type="button"
-          onClick={onLeave}
-          className="w-full mt-1.5 py-1.5 bg-transparent hover:bg-zinc-900/40 text-zinc-500 hover:text-rose-400 rounded-xl text-xs font-mono transition flex items-center justify-center gap-1.5"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Leave Table</span>
-        </button>
       </div>
     </div>
   );

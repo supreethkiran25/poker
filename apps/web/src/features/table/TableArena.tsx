@@ -36,6 +36,7 @@ function Seat({ player, game, local, talking }: {
     <div className="felt-seat-detail">
       {seatIndex === game.dealerSeat && <abbr title="Dealer" aria-label="Dealer">D</abbr>}
       {blind && <abbr title={blind === 'BB' ? 'Big blind' : 'Small blind'}>{blind}</abbr>}
+      {winner && <strong className="felt-winner-label">Winner</strong>}
       {action && <span>{action}</span>}
       {currentBet > 0 && <span title="Committed chips">{formatChips(currentBet)}</span>}
     </div>

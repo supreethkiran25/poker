@@ -36,8 +36,16 @@ describe('Join table', () => {
 describe('Betting actions', () => {
   it('submits only the amount within the legal raise bounds', () => {
     const action = vi.fn();
-    render(<ActionBar pot={150} currentBet={100} onAction={action} blocked={false} legalActions={[{type:'raise',minAmount:200,maxAmount:500}]}/>);
-    fireEvent.change(screen.getByLabelText('Raise to'), {target:{value:'199'}});
+    render(<ActionBar pot={150} currentBet={100} smallBlind={50} onAction={action} blocked={false} legalActions={[{type:'raise',minAmount:200,maxAmount:525}]}/>);
+    const slider = screen.getByRole('slider', {name: 'Raise amount slider'});
+    const amount = screen.getByLabelText('Raise to') as HTMLInputElement;
+    fireEvent.change(slider, {target:{value:'1'}});
+    expect(amount.value).toBe('250');
+    fireEvent.change(slider, {target:{value:'7'}});
+    expect(amount.value).toBe('525');
+    fireEvent.change(slider, {target:{value:'6'}});
+    expect(amount.value).toBe('500');
+    fireEvent.change(amount, {target:{value:'199'}});
     expect((screen.getByRole('button',{name:/raise to/i}) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Raise to'), {target:{value:'300'}});
     fireEvent.click(screen.getByRole('button',{name:/raise to/i}));
