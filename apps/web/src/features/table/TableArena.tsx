@@ -77,14 +77,14 @@ export function TableArena({ game, myPlayerId, speakingPeers, seconds }: {
         })}
       </div>
       <div className="felt-board">
-        <div className="felt-street"><span>{streetNames[game.phase]}</span><strong>{formatChips(game.pot)} pot</strong></div>
+        <div className="felt-street"><span>{streetNames[game.phase]}</span><strong>{complete && winners.length ? `${formatChips(winners.reduce((total, winner) => total + winner.amount, 0))} awarded` : `${formatChips(game.pot)} pot`}</strong></div>
         <div className="felt-community" aria-label="Community cards">
           {Array.from({ length: 5 }, (_, i) => {
             const card = game.communityCards[i];
             return card ? <CardView key={i} card={card} isHighlighted={includesCard(boardWinners,card)} /> : <span key={i} className="felt-slot" aria-hidden="true"/>;
           })}
         </div>
-        <p className="felt-turn" aria-live="polite">{complete ? winners.length > 1 ? 'Pot split' : winners[0] ? `${winners[0].playerName || 'Winner'} won ${formatChips(winners[0].amount)}` : 'Hand complete' : activeLabel}</p>
+        {!complete && <p className="felt-turn" aria-live="polite">{activeLabel}</p>}
       </div>
       {me && <section className="felt-self" aria-label="Your hand">
         <div className="felt-hand">{(!me.hasFolded || foldedVisible) && me.holeCards.map((card, i) => <CardView key={i} card={card} isDimmed={me.hasFolded} isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)}/>)}</div>

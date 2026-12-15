@@ -23,6 +23,8 @@ interface LandingProps {
   avatar: string;
   connection: ConnectionState;
   updateProfile: (name: string, avatar: string) => Promise<boolean>;
+  submitFeedback: (message: string) => Promise<boolean>;
+  voiceAvailable?: boolean;
   loadActivity: () => Promise<Activity>;
   onQuickPlayBots: (botCount: number, difficulty: BotDifficulty | 'mixed', buyIn: number) => void;
   onOpenCreate: () => void;
@@ -130,11 +132,29 @@ function Preference({ label, setting, changed }: { label: string; setting: strin
   }} /></label>;
 }
 
+function Feedback({ onClose, connected, submit }: { onClose: () => void; connected: boolean; submit: LandingProps['submitFeedback'] }) {
+  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  return <Sheet title="Send feedback" onClose={onClose}>
+    {status === 'sent' ? <p role="status">Feedback sent.</p> : <form className="club-form" onSubmit={async event => {
+      event.preventDefault();
+      setStatus('sending');
+      setStatus(await submit(message.trim()) ? 'sent' : 'failed');
+    }}>
+      <label htmlFor="feedback-message">What happened?</label>
+      <textarea id="feedback-message" rows={4} value={message} onChange={event => setMessage(event.target.value)} minLength={5} maxLength={1000} required/>
+      <p>Avoid including passwords, contact details or private invite links.</p>
+      {status === 'failed' && <p role="alert">Could not send feedback. Check your connection or try again later.</p>}
+      <button className="club-button club-primary" disabled={!connected || status === 'sending' || message.trim().length < 5}>{status === 'sending' ? 'Sending…' : 'Send feedback'}</button>
+    </form>}
+  </Sheet>;
+}
+
 export function LandingPage(props: LandingProps) {
   const { playerName, avatar, connection, guestReady, onGuestReady } = props;
   const { coins, reload100kCoins } = useAccountWallet();
   const [section, setSection] = useState(readSection);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   useEffect(() => {
@@ -200,16 +220,17 @@ export function LandingPage(props: LandingProps) {
           <Preference label="Mute game sounds" setting="poker_muted" changed={value => soundManager.setMuted(value)}/>
           <Preference label="Reduce motion" setting="pokercircle_reduce_motion" changed={value => document.documentElement.classList.toggle('reduce-motion', value)}/>
           <Preference label="Mute table chat notifications" setting="pokercircle_mute_chat"/>
-          <Preference label="Disable voice chat" setting="pokercircle_disable_voice"/>
+          {props.voiceAvailable === false ? <p>Voice chat is unavailable in this beta.</p> : <Preference label="Disable voice chat" setting="pokercircle_disable_voice"/>}
         </section>
-        <section className="club-profile club-profile-links"><button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={18}/> Game rules</button><button className="club-button" onClick={() => setPanel('privacy')}>Privacy</button><button className="club-button" onClick={() => setPanel('help')}><CircleHelp size={18}/> Help</button><button className="club-button" onClick={() => setPanel('reset')}>Reset local preferences</button></section>
+        <section className="club-profile club-profile-links"><button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={18}/> Game rules</button><button className="club-button" onClick={() => setPanel('privacy')}>Privacy</button><button className="club-button" onClick={() => setPanel('help')}><CircleHelp size={18}/> Help</button><button className="club-button" onClick={() => setPanel('feedback')}>Send feedback</button><button className="club-button" onClick={() => setPanel('reset')}>Reset local preferences</button></section>
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
     {panel === 'practice' && <Practice onClose={() => setPanel(undefined)} play={(...args) => { props.onQuickPlayBots(...args); setPanel(undefined); }} enabled={connected}/>}
     {panel === 'rules' && <Suspense fallback={null}><Rules onClose={() => setPanel(undefined)}/></Suspense>}
-    {panel === 'privacy' && <Sheet title="Privacy" onClose={() => setPanel(undefined)}><p>Your guest identity is stored on this device. Participants in your table can see your display name and avatar. Voice chat uses your microphone when you turn it on.</p><p>Credits are now stored on the server. Earlier balances saved by this browser are excluded from the new wallet. Guest identities still use their existing session.</p></Sheet>}
-    {panel === 'help' && <Sheet title="Help" onClose={() => setPanel(undefined)}><p>Use the five-digit code to join a private table. Reopen PokerCircle on the same browser to resume your seat after a connection drop.</p><p>To install, look for Install in your browser menu. On iPhone, open Share in Safari and choose Add to Home Screen.</p></Sheet>}
+    {panel === 'privacy' && <Sheet title="Privacy" onClose={() => setPanel(undefined)}><p>Your browser stores a guest session and local preferences. The server stores your guest profile, credit transactions and completed hand history. Other players at your table can see your display name and avatar.</p><p>Table chat stays in server memory while a table is open. Feedback is stored with your guest identity and app version. Voice, when available, uses your microphone only after you enable it.</p><p>Chips are free, non-redeemable virtual credits. Balances from older browser-only wallets are excluded from the server wallet.</p></Sheet>}
+    {panel === 'help' && <Sheet title="Help" onClose={() => setPanel(undefined)}><p>Use the five-digit code to join a private table. Reopen PokerCircle on the same browser to resume your seat after a connection drop.</p><p>To install, look for Install in your browser menu. On iPhone, open Share in Safari and choose Add to Home Screen.</p><p>Build {__APP_VERSION__}</p></Sheet>}
+    {panel === 'feedback' && <Feedback onClose={() => setPanel(undefined)} connected={connected} submit={props.submitFeedback}/>}
     {panel === 'reset' && <Sheet title="Reset local preferences?" onClose={() => setPanel(undefined)}><p>This resets sound, motion, chat and voice preferences on this browser.</p><button className="club-button club-primary" onClick={() => { for (const key of ['poker_muted','pokercircle_reduce_motion','pokercircle_mute_chat','pokercircle_disable_voice']) localStorage.removeItem(key); soundManager.setMuted(false); document.documentElement.classList.remove('reduce-motion'); location.reload(); }}>Reset preferences</button></Sheet>}
   </div>;
 }

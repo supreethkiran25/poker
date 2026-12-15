@@ -88,6 +88,10 @@ const SIZE_CLASSES = {
   xl: 'w-[80px] h-[115px] rounded-[8px]',
 };
 
+const suitPip: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const suitName: Record<string, string> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+const rankName: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack' };
+
 export const CardView: React.FC<CardViewProps> = ({
   card,
   size = 'md',
@@ -101,8 +105,6 @@ export const CardView: React.FC<CardViewProps> = ({
   const visibleCard = card && !('hidden' in card) ? card : null;
   const rankStr = visibleCard ? getRankStr(visibleCard.rank) : '';
   const suitStr = visibleCard ? visibleCard.suit.toLowerCase() : '';
-  const suitName: Record<string, string> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
-  const rankName: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack' };
   const label = visibleCard ? `${rankName[rankStr] ?? rankStr} of ${suitName[suitStr]}` : 'Face-down card';
   return <div
     role="img" aria-label={label}
@@ -110,6 +112,9 @@ export const CardView: React.FC<CardViewProps> = ({
     data-suit={suitStr} data-highlighted={isHighlighted} data-dimmed={isDimmed}
     style={{ transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined, animationDelay: `${dealDelayMs}ms` }}
   >
-    {visibleCard ? <><span>{rankStr}</span><SuitIcon suit={suitStr} size={22}/></> : <span aria-hidden="true">♠</span>}
+    {visibleCard ? <div className="play-card-face" aria-hidden="true">
+      <span className="play-card-index">{rankStr}</span>
+      <span className="play-card-suit">{suitPip[suitStr]}</span>
+    </div> : <span aria-hidden="true">♠</span>}
   </div>;
 };

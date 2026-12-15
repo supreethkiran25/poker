@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import { z } from 'zod';
 import type { Server, Socket } from 'socket.io';
 import {
@@ -18,7 +19,7 @@ import {
   type ReactionItem,
 } from '@poker/shared';
 import { balance, fundedRoom, fundSeat, reloadWallet, reverseRebuy, settleSeat, walletActivity } from '../db/wallet.js';
-import { getPlayerHands, getPlayerSessions } from '../db/database.js';
+import { getPlayerHands, getPlayerSessions, recordBetaFeedback } from '../db/database.js';
 import { roomManager, type Room } from '../rooms/room-manager.js';
 import { authenticateSession, type AuthenticatedPlayer } from '../auth/session.js';
 
@@ -186,13 +187,29 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);
         socket.emit('room:joined', roomSnapshot(room));
         broadcastRoomState(room);
         broadcastGameState(room);
+      }
+    });
+
+    const feedbackSchema = z.object({
+      message: z.string().trim().min(5).max(1000),
+      build: z.string().regex(/^[a-z0-9-]{1,32}$/i),
+    });
+    socket.on('feedback:submit', (payload: unknown, reply: unknown) => {
+      if (typeof reply !== 'function') return;
+      const parsed = feedbackSchema.safeParse(payload);
+      if (!handshakeComplete || !checkRateLimit() || !parsed.success) return reply({ ok: false });
+      try {
+        reply({ ok: recordBetaFeedback(sessionData.player.playerId, parsed.data.message, parsed.data.build) });
+      } catch {
+        console.error(JSON.stringify({ event: 'feedback.write_failed' }));
+        reply({ ok: false });
       }
     });
 
@@ -399,8 +416,9 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('error:notification', { code: 'CONFIG_UNAVAILABLE', message: 'Settings can change between hands. Seat capacity is fixed.' });
         return;
       }
-      room.engine.updateConfig(parsed.data.config);
-      room.config = parsed.data.config;
+      const config = { ...parsed.data.config, voiceEnabled: CONFIG.VOICE_ENABLED && parsed.data.config.voiceEnabled };
+      room.engine.updateConfig(config);
+      room.config = config;
       broadcastRoomState(room);
       broadcastGameState(room);
       io.to(`room:${room.code}`).emit('table:alert', {
@@ -697,7 +715,7 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('voice:signal', (payload: unknown) => {
       const body = voiceSignalSchema.safeParse(payload);
       const roomCode = sessionData.currentRoomCode;
-      if (!body.success || !allowMessage(signalTimes, 120) || !seatedRoom(roomCode) || !socket.rooms.has(`voice:${roomCode}`)) return;
+      if (!CONFIG.VOICE_ENABLED || !body.success || !allowMessage(signalTimes, 120) || !seatedRoom(roomCode)?.config.voiceEnabled || !socket.rooms.has(`voice:${roomCode}`)) return;
       const { toSocketId, signal } = body.data;
       if (!io.sockets.sockets.get(toSocketId)?.rooms.has(`voice:${roomCode}`)) return;
       io.to(toSocketId).emit('voice:signal', {

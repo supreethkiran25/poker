@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import crypto from 'node:crypto';
 import {
   type RoomConfig,
@@ -75,6 +76,7 @@ export class Room {
     this.code = generateRoomCode();
     this.hostId = hostId;
     this.config = config ? { ...DEFAULT_ROOM_CONFIG, ...config } : { ...DEFAULT_ROOM_CONFIG };
+    if (!CONFIG.VOICE_ENABLED) this.config.voiceEnabled = false;
     this.createdAt = Date.now();
     this.engine = new PokerEngine(this.config);
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Coins } from 'lucide-react';
 import { formatChips, type ActionType, type LegalAction } from '@poker/shared';
 
 interface ActionBarProps {
@@ -24,15 +25,20 @@ export function ActionBar({ legalActions, pot, currentBet, blocked, onAction }: 
 
   const pickAmount = (value: number) => setInput(String(Math.max(minimum, Math.min(maximum, value))));
   return <section className="bet-controls" aria-label="Betting actions" aria-busy={blocked}>
-    {raise && <div className="bet-sizing">
-      <label htmlFor="bet-amount">{raise.type === 'raise' ? 'Raise to' : 'Bet amount'}</label>
-      <input type="number" id="bet-amount" value={input} min={minimum} max={maximum} step={1} onChange={event => setInput(event.target.value)} disabled={blocked}/>
-      <div className="bet-presets">
-        <button className="club-button" onClick={() => pickAmount(minimum)} disabled={blocked}>Min</button>
-        <button className="club-button" onClick={() => pickAmount(currentBet + Math.round(pot / 3))} disabled={blocked}>⅓ pot</button>
-        <button className="club-button" onClick={() => pickAmount(currentBet + Math.round(pot / 2))} disabled={blocked}>½ pot</button>
-        <button className="club-button" onClick={() => pickAmount(currentBet + Math.round(3 * pot / 4))} disabled={blocked}>¾ pot</button>
-        <button className="club-button" onClick={() => pickAmount(currentBet + pot)} disabled={blocked}>Pot</button>
+    {raise && !confirmAllIn && <div className="bet-size-area">
+      <div className="bet-sizing">
+        <div className="bet-amount-field">
+          <label htmlFor="bet-amount">{raise.type === 'raise' ? 'Raise to' : 'Bet amount'}</label>
+          <div className="club-chip-input"><Coins size={16} aria-hidden="true"/>
+            <input type="number" id="bet-amount" inputMode="numeric" value={input} min={minimum} max={maximum} step={1} onChange={event => setInput(event.target.value)} disabled={blocked}/>
+          </div>
+        </div>
+        <button className="club-button club-primary bet-submit" disabled={blocked || !valid} onClick={() => onAction(raise.type, amount)}>{raise.type === 'raise' ? 'Raise to' : 'Bet'} {valid && formatChips(amount)}</button>
+      </div>
+      <div className="bet-presets" aria-label="Bet size shortcuts">
+        {[['Min', 0], ['⅓ pot', 1/3], ['½ pot', 1/2], ['¾ pot', 3/4], ['Pot', 1]].map(([label, fraction]) =>
+          <button key={label} className="club-button" onClick={() => pickAmount(fraction ? currentBet + Math.round(pot * Number(fraction)) : minimum)} disabled={blocked}>{label}</button>
+        )}
       </div>
     </div>}
     {confirmAllIn ? <div className="bet-row">
@@ -42,7 +48,6 @@ export function ActionBar({ legalActions, pot, currentBet, blocked, onAction }: 
       <button className="club-button" disabled={blocked || !legalActions.some(action => action.type === 'fold')} onClick={() => onAction('fold')}>Fold</button>
       {check && <button className="club-button" disabled={blocked} onClick={() => onAction('check')}>Check</button>}
       {call && <button className="club-button" disabled={blocked} onClick={() => onAction('call')}>Call {formatChips(call.minAmount ?? 0)}</button>}
-      {raise && <button className="club-button club-primary" disabled={blocked || !valid} onClick={() => onAction(raise.type, amount)}>{raise.type === 'raise' ? 'Raise to' : 'Bet'} {valid && formatChips(amount)}</button>}
       {allIn && <button className="club-button" disabled={blocked} onClick={() => setConfirmAllIn(true)}>All-in</button>}
     </div>}
   </section>;

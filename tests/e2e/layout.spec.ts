@@ -48,6 +48,8 @@ test('ten occupied seats fit on the smallest phone', async ({page}) => {
   await create.getByLabel('Seats', {exact:true}).selectOption('10');
   await create.getByRole('button',{name:'Create table'}).click();
   await page.getByRole('button',{name:'Manage bots'}).click();
+  await expect(page.getByRole('dialog',{name:'Manage bots'})).toBeVisible();
+  if (process.env.POKER_SCREENSHOTS) await page.screenshot({path:`${process.env.POKER_SCREENSHOTS}/320-bots.png`});
   await page.getByTitle('Fill all empty seats with a realistic mix of players').click();
   await expect(page.getByText(/(?:9|10) of 10 seats filled/)).toBeVisible();
   const add = page.getByRole('button', {name:'+ Seat This Bot', exact:true}).first();

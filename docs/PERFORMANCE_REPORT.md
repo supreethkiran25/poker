@@ -16,3 +16,21 @@ Chromium loopback benchmark, five cold samples, 4× CPU slowdown, 150 ms latency
 | Candidate | 1440px | 2068 ms | 0.0191 |
 
 See [raw Phase 2 browser samples](performance-phase2.json).
+
+## Phase 3 beta candidate
+
+The test harness completed 480 hands across four concurrent private rooms and eight independent Socket.IO clients using PostgreSQL 16 on loopback. The measured interval spans 22 one-second server samples. Every hand conserved the two starting stacks.
+
+| Metric | Observed |
+| --- | --- |
+| Action acknowledgement and state propagation, p95 | 8 ms on loopback |
+| Node heap | 17.8–23.2 MiB, ending at 20.0 MiB |
+| Process CPU | 2–15% of one core per sampling interval |
+| Socket count | 8 throughout |
+| Registered listeners per socket | 30 throughout |
+| PostgreSQL connections to the isolated database | 1 throughout |
+| Click to rendered settlement in both tabs | 72 ms in Chromium, 103 ms in WebKit, one loopback sample each |
+
+See [raw resource samples](performance-beta-endurance.json). This accelerated test primarily exercises fold settlements. It does not establish long-duration memory behavior, hosted latency or field INP.
+
+For beta field measurements, collect only coarse LCP, CLS and Event Timing buckets by build and viewport class after informing participants. Exclude invite codes, routes with room identifiers, guest identifiers, IPs in app telemetry, typed text and gameplay state. Confirm retention and aggregation before enabling collection. No field collector is active.

@@ -21,6 +21,7 @@ interface PokerTableProps {
   gameState: GamePublicState;
   myPlayerId: string;
   isVoiceActive?: boolean;
+  voiceUnavailable?: boolean;
   isMuted?: boolean;
   speakingPeers?: Record<string, boolean>;
   tableAlerts?: TableAlert[];
@@ -45,7 +46,7 @@ interface PokerTableProps {
 type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap';
 
 export function PokerTable({
-  roomState, gameState, myPlayerId, isVoiceActive, isMuted, speakingPeers = {}, tableAlerts = [],
+  roomState, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
   onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
   onDealNextHand, onUpdateConfig, unreadChatCount = 0, onAddBot, onRemoveBot, onFillBots, onClearBots,
   practice = false, actionBlocked = false,
@@ -55,6 +56,13 @@ export function PokerTable({
   const [copyState, setCopyState] = useState('');
   const me = gameState.players.find(player => player.id === myPlayerId);
   const complete = gameState.phase === 'HAND_COMPLETE';
+  const [previousResult, setPreviousResult] = useState<{ hand: number; result: NonNullable<GamePublicState['lastHandResult']> }>();
+  const result = complete && gameState.lastHandResult
+    ? { hand: gameState.handNumber, result: gameState.lastHandResult }
+    : previousResult;
+  useEffect(() => {
+    if (complete && gameState.lastHandResult) setPreviousResult({ hand: gameState.handNumber, result: gameState.lastHandResult });
+  }, [complete, gameState.handNumber, gameState.lastHandResult]);
   const myReady = roomState.nextHandReadyPlayerIds?.includes(myPlayerId) ?? false;
   const canRebuy = Boolean(me && (me.chips === 0 || me.hasFolded || complete));
   const close = () => setPanel(undefined);
@@ -92,6 +100,13 @@ export function PokerTable({
     </header>
     <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} seconds={seconds}/>
     <footer className="table-actions">
+      {result && result.result.winners.length > 0 && <div className="table-result" data-complete={complete} role="status">
+        <span>Hand {result.hand}{result.result.potBreakdown.some(pot => pot.winnerIds.length > 1) ? ' · Split pot' : ''}</span>
+        <ul>{result.result.winners.map(winner => <li key={winner.playerId}>
+          <strong>{winner.playerId === myPlayerId ? 'You won' : `${winner.playerName ?? 'Player'} won`} {formatChips(winner.amount)}</strong>
+          {complete && winner.handRank && winner.handRank !== 'Opponents Folded' && <small>{winner.handRank}</small>}
+        </li>)}</ul>
+      </div>}
       {complete ? <div className="table-next"><strong>Hand {gameState.handNumber} complete</strong><div>
         {gameState.lastHandResult && <button className="club-button" onClick={() => setPanel('recap')}>Recap</button>}
         <button className="club-button club-primary" disabled={actionBlocked || (me?.chips ?? 0) <= 0} onClick={() => {
@@ -103,6 +118,7 @@ export function PokerTable({
           currentBet={gameState.currentBet} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
     </footer>
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
+      {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
       {!practice && <button className="club-button" onClick={() => { setCopyState(''); setPanel('invite'); }}><Share2 size={17}/> Invite friends</button>}
       {canRebuy && <button className="club-button" onClick={() => setPanel('rebuy')}>Add chips</button>}
       {me?.isHost && onAddBot && <button className="club-button" onClick={() => setPanel('bots')}><Bot size={17}/> Manage bots</button>}
@@ -130,10 +146,7 @@ export function PokerTable({
       onOpenHistory={() => setPanel('history')} onOpenRules={() => setPanel('rules')} onClose={close}/>}
     {(panel === 'ledger' || panel === 'leave') && <GameSummaryModal mode={panel === 'leave' ? 'LEAVING' : 'IN_GAME'}
       roomCode={roomState.code} myPlayerId={myPlayerId} ledger={roomState.ledger} ledgerSummary={roomState.ledgerSummary}
-      players={gameState.players.map(player => ({
-        id: player.id, name: player.name, startingChips: roomState.config.startingChips, endingChips: player.chips, isMe: player.id === myPlayerId,
-      }))}
-      totalHands={gameState.handNumber} biggestPot={gameState.pot} onClose={close} onConfirmLeave={onLeaveRoom} onBackToHome={onLeaveRoom}/>}
+      practice={practice} onClose={close} onConfirmLeave={onLeaveRoom}/>}
     {panel === 'bots' && onAddBot && onFillBots && onClearBots && <AddBotModal isOpen onClose={close} roomState={roomState} isHandInProgress={!complete}
       onAddBot={onAddBot} onFillBots={onFillBots} onClearBots={onClearBots} onRemoveBot={onRemoveBot}/>}
   </div>;

@@ -42,6 +42,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [voiceAvailable, setVoiceAvailable] = useState<boolean>();
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [practice, setPractice] = useState(false);
   const [actionPending, setActionPending] = useState(false);
@@ -130,7 +131,8 @@ export function useSocket() {
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean }) => {
+      if (typeof data.voiceAvailable === 'boolean') setVoiceAvailable(data.voiceAvailable);
       setPlayerId(data.playerId);
       setSessionToken(data.sessionToken);
       setPlayerName(data.name);
@@ -303,6 +305,17 @@ export function useSocket() {
     try {
       const result = await socket.timeout(5000).emitWithAck('profile:update', { name, avatar });
       return result?.ok === true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const submitFeedback = useCallback(async (message: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !readyRef.current) return false;
+    try {
+      const response = await socket.timeout(5000).emitWithAck('feedback:submit', { message, build: __APP_VERSION__ });
+      return response?.ok === true;
     } catch {
       return false;
     }
@@ -520,6 +533,8 @@ export function useSocket() {
     reconnect,
     startNewGuest,
     loadActivity,
+    submitFeedback,
+    voiceAvailable,
     updateProfile,
     playerId,
     sessionToken,

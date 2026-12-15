@@ -42,7 +42,7 @@
 .table-actions input[type="number"] { font-size: 16px; }
 @media (max-width: 740px) {
   .table-toolbar { min-height: 52px; }
-   .felt-arena { display: flex; align-items: stretch; justify-content: center; }
+  .felt-arena { display: flex; align-items: stretch; justify-content: center; }
   .felt-layout { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-height: min(410px, calc(100dvh - 134px)); padding: clamp(14px, 5dvh, 46px) 5px 12px; gap: 12px; }
   .felt-surface { inset: 9% 0 0; border-radius: 38% / 25%; border-width: 6px; padding: 10px; }
   .felt-opponents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
@@ -63,14 +63,26 @@
   .felt-community { max-width: 250px; }
   .felt-self .play-card { width: 34px; height: 48px; }
 }
-.bet-controls { padding: 6px; border: 1px solid var(--club-line); border-radius: 12px; background: var(--club-surface); }
-.bet-sizing { display: grid; grid-template-columns: max-content minmax(0,100px) minmax(0,1fr); align-items: center; gap: 5px; font-size: 12px; margin-bottom: 4px; }
-.bet-sizing input { min-height: 44px; width: 100%; padding: 0 5px; border: 1px solid var(--club-line); border-radius: 8px; background: #101615; }
-.bet-presets, .bet-row { display: flex; gap: 4px; flex-wrap: wrap; }
-.bet-presets button, .bet-row button { flex: 1 0 auto; padding-inline: 6px; font-size: 12px; }
-.bet-presets .club-button { background: #242f28; }
-@media (max-width: 480px) {
-  .bet-sizing { grid-template-columns: max-content minmax(0, 1fr); }
-  .bet-presets { grid-column: 1 / -1; }
-  .bet-presets .club-button { min-height: 44px; }
+.table-result { margin-bottom: 5px; background: #17241d; border: 1px solid #52695a; border-radius: 9px; padding: 5px 10px; display: flex; align-items: baseline; gap: 5px 11px; flex-wrap: wrap; }
+.table-result > span { color: var(--club-muted); font-size: 11px; }
+.table-result strong { font-size: 12px; color: var(--club-text); }
+.table-result[data-complete="true"] { border-color: var(--club-accent); padding-block: 8px; }
+.table-result[data-complete="true"] strong { color: #f0d8a9; font-size: 16px; }
+.table-result ul { margin: 0; padding: 0; list-style: none; min-width: 0; }
+.table-result li { overflow-wrap: anywhere; }
+.table-result small { margin-inline-start: 7px; color: var(--club-muted); }
+.bet-controls { padding: 9px; border: 1px solid var(--club-line); border-radius: 12px; background: var(--club-surface); }
+.bet-size-area { display: grid; gap: 5px; padding-bottom: 8px; border-bottom: 1px solid var(--club-line); margin-bottom: 7px; }
+.bet-sizing { display: grid; grid-template-columns: minmax(0,1fr) minmax(105px, 1fr); align-items: end; gap: 8px; margin: 0; }
+.bet-sizing input { min-height: 44px; width: 100%; min-width: 0; border: 1px solid var(--club-line); border-radius: 8px; background: #101615; }
+.bet-amount-field { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: 8px; }
+.bet-presets { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; }
+.bet-presets .club-button { background: transparent; border-color: transparent; min-height: 44px; padding: 0 2px; }
+.bet-presets .club-button:hover { background: #242f28; border-color: var(--club-line); }
+.bet-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.bet-row button { flex: 1 1 auto; }
+.bet-row button, .bet-presets button, .bet-sizing { font-size: 12px; }
+@media (max-width: 400px) {
+  .bet-amount-field { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  .bet-size-area { gap: 3px; }
 }

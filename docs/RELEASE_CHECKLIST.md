@@ -25,3 +25,7 @@ Run on iPhone Safari and an installed iPhone PWA, Android Chrome and an installe
 ## Hosted staging
 
 Verify HTTPS/WSS, production-like PostgreSQL, exact origins, restart reconciliation, install and update behavior, and a full hand between two independent devices on different networks. Confirm TURN access before signing off voice. Follow [deployment and rollback](DEPLOYMENT.md).
+
+## Phase 3 decision
+
+**GO for local acceptance. NO-GO for invited hosted beta.** The beta candidate passed 480 local PostgreSQL hands across four rooms, the card and feedback changes, and the voice-disabled run. Before inviting testers, obtain staging project access, run hosted TLS/WSS and restart tests, finish the device checklist above, and document how testers are admitted. Keep voice disabled until cross-network audio can be verified. See the [deployment handoff](DEPLOYMENT.md) and [performance report](PERFORMANCE_REPORT.md).

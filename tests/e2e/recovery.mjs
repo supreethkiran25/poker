@@ -12,11 +12,13 @@ const origin = 'http://127.0.0.1:4422';
 const directory = mkdtempSync(join(tmpdir(), 'poker-recovery-'));
 let server;
 let peers = [];
+const resources = [];
 async function launch() {
-  server = spawn(process.execPath, ['apps/server/dist/server.js'], {
+  server = spawn(process.execPath, [endurance ? 'tests/e2e/monitored-server.mjs' : 'apps/server/dist/server.js'], {
     env: { ...process.env, PORT: '4422', SQLITE_PATH: join(directory, 'game.sqlite') },
-    stdio: ['ignore', 'ignore', 'inherit'],
+    stdio: ['ignore', 'ignore', 'inherit', ...(endurance ? ['ipc'] : [])],
   });
+  if (endurance) server.on('message', sample => resources.push(sample));
   for (let i = 0; i < 100; i++) {
     if ((await fetch(origin + '/health').catch(() => null))?.ok) return;
     await delay(50);
@@ -87,13 +89,13 @@ try {
     const rooms = await Promise.all(Array.from({length: 4}, () => setup()));
     const samples = [];
     await Promise.all(rooms.map(async room => {
-      for (let i = 0; i < 50; i++) {
+      for (let i = 0; i < 120; i++) {
         const start = performance.now();
         await action(room, 'fold');
         samples.push(performance.now() - start);
         const total = room.state.players.reduce((sum, player) => sum + player.chips, 0);
         assert.equal(total, 20000);
-        if (i === 49) break;
+        if (i === 119) break;
         await delay(180);
         const next = waitFor(room.a.socket, 'game:state', game => game.handNumber === i + 2);
         room.a.socket.emit('game:next-hand', {roomCode:room.roomCode});
@@ -101,7 +103,7 @@ try {
       }
     }));
     samples.sort((a,b) => a-b);
-    console.log(JSON.stringify({ rooms: 4, simultaneousSockets: 8, hands: samples.length, actionP95ms: Math.round(samples[Math.floor(samples.length * .95)]) }));
+    console.log(JSON.stringify({ rooms: 4, simultaneousSockets: 8, hands: samples.length, actionP95ms: Math.round(samples[Math.floor(samples.length * .95)]), resources }));
     await stop();
   }
   for (const phase of endurance ? [] : ['PREFLOP','FLOP','TURN','RIVER','HAND_COMPLETE']) {

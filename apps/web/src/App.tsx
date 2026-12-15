@@ -21,7 +21,7 @@ export function App() {
   const { roomState, gameState, playerId, connection } = game;
   const roomCode = roomState?.code;
   const voiceEnabled = roomState?.config.voiceEnabled && localStorage.getItem('pokercircle_disable_voice') !== 'true';
-  const voice = useVoiceChat(game.socket, voiceEnabled ? roomCode : undefined, game.isConnected);
+  const voice = useVoiceChat(game.socket, voiceEnabled && game.voiceAvailable !== false ? roomCode : undefined, game.isConnected);
   const [panel, setPanel] = useState<'create' | 'join'>();
   const [inviteCode, setInviteCode] = useState(routeInvite);
   const [guestReady, setGuestReady] = useState(() => guestOnboarded() || Boolean(
@@ -73,9 +73,10 @@ export function App() {
   };
   const voiceControls = {
     isVoiceActive: voice.isVoiceActive,
+    voiceUnavailable: game.voiceAvailable === false,
     isMuted: voice.isMuted,
     speakingPeers: voice.speakingPeers,
-    onToggleMute: voiceEnabled && game.isConnected ? voice.toggleMute : undefined,
+    onToggleMute: voiceEnabled && game.voiceAvailable !== false && game.isConnected ? voice.toggleMute : undefined,
   };
   const tableControls = {
     onLeaveRoom: game.leaveRoom,
@@ -110,7 +111,7 @@ export function App() {
     {!roomState && applyUpdate && !inviteCode && <div className="app-connection" role="status">PokerCircle update available <button onClick={applyUpdate}>Update</button></div>}
     {(!roomState || minimized) && <LandingPage
       playerName={game.playerName} avatar={game.avatar} connection={connection}
-      updateProfile={game.updateProfile} loadActivity={game.loadActivity}
+      updateProfile={game.updateProfile} loadActivity={game.loadActivity} submitFeedback={game.submitFeedback} voiceAvailable={game.voiceAvailable}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
       onOpenCreate={() => setPanel('create')} onOpenJoin={() => setPanel('join')}
       onReconnect={game.reconnect} onStartNewGuest={game.startNewGuest}
@@ -136,7 +137,7 @@ export function App() {
       {chatEnabled && <ChatAndReactions messages={game.chatMessages} reactions={game.floatingReactions}
         reactionsEnabled={roomState.config.reactionsEnabled} connected={game.isConnected} onSendMessage={game.sendChat} onSendReaction={game.sendReaction} isOpen={chatOpen} onClose={() => setChatOpen(false)} />}
     </Suspense>}
-    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal initialName={game.playerName} connected={game.isConnected} error={game.errorNotification}
+    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal initialName={game.playerName} connected={game.isConnected} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
       onClose={() => setPanel(undefined)} onCreate={create} /></Suspense>}
     {panel === 'join' && !roomState && <Suspense fallback={null}><JoinTableModal initialCode={inviteCode}
       playerName={game.playerName} connected={game.isConnected} error={game.errorNotification}

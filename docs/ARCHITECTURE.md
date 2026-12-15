@@ -18,3 +18,5 @@
 | Browser delivery and checks | `manifest.webmanifest`, `sw.js`, `vite.config.ts`, `tests/e2e/`, `eslint.config.mjs`, CI workflow |
 
 Phase 2 groups hand history, participant records, wallet checkpoints and pending departure returns in a transaction. The recovery policy cancels an interrupted hand and returns the last committed credits. A server-side active deck snapshot is deliberately excluded from storage.
+
+Phase 3 uses a server-side voice policy plus the existing room preference. The feedback route accepts bounded guest reports and stores them for operators with database access. The Help dialog shows the frontend build identifier. Test-only resource collection uses parent-process IPC with no web-facing metrics route.

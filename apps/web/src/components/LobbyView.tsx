@@ -10,6 +10,7 @@ interface LobbyViewProps {
   roomState: RoomPublicState;
   myPlayerId: string;
   isVoiceActive?: boolean;
+  voiceUnavailable?: boolean;
   isMuted?: boolean;
   speakingPeers?: Record<string, boolean>;
   onToggleMute?: () => void;
@@ -25,7 +26,7 @@ interface LobbyViewProps {
 }
 
 export function LobbyView({
-  roomState, myPlayerId, isVoiceActive, isMuted, speakingPeers = {}, onToggleMute,
+  roomState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
   onToggleReady, onStartGame, onLeaveRoom, onMinimize, onAddBot, onRemoveBot, onFillBots, onClearBots, connected = true,
 }: LobbyViewProps) {
   const [panel, setPanel] = useState<'invite' | 'bots' | 'leave'>();
@@ -69,6 +70,7 @@ export function LobbyView({
           <div><dt>Turn time</dt><dd>{roomState.config.turnTimerSeconds}s</dd></div>
           <div><dt>Default stack</dt><dd>{formatChips(roomState.config.startingChips)}</dd></div></dl>
         <button className="club-button" onClick={() => { setCopied(''); setPanel('invite'); }}><Link2 size={18}/> Invite friends</button>
+        {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
         {onToggleMute && <button className="club-button" onClick={onToggleMute}>{isVoiceActive && !isMuted ? <Mic size={18}/> : <MicOff size={18}/>} {isVoiceActive && !isMuted ? 'Mute microphone' : 'Enable microphone'}</button>}
         {me?.isHost ? <>
           <button className="club-button" disabled={!connected} onClick={() => setPanel('bots')}><Bot size={18}/> Manage bots</button>

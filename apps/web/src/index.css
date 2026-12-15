@@ -87,9 +87,9 @@ body {
 }
 
 /* ── 3D Chips Out Fly Animation (Pot directly to Winning Player's Seat) ── */
-.play-card { position: relative; display: inline-flex; flex: none; flex-direction: column; align-items: flex-start; padding: 5px; justify-content: space-between; background: #f4efe4; border: 1px solid #d8d3c7; color: #18221e; user-select: none; font: 750 clamp(15px, 2.4vw, 30px)/1 system-ui, sans-serif; }
+.play-card { position: relative; display: inline-flex; flex: none; flex-direction: column; align-items: flex-start; padding: 5px; justify-content: space-between; background: #f4ecd9; border: 1px solid #fff4d5; color: #152922; user-select: none; font: 750 clamp(15px, 2.4vw, 30px)/1 system-ui, sans-serif; }
 .play-card > svg { align-self: center; margin-bottom: 6%; max-width: 65%; height: auto; }
-.play-card[data-suit="h"], .play-card[data-suit="d"] { color: #a8242b; }
+.play-card[data-suit="h"], .play-card[data-suit="d"] { color: #a43337; }
 .play-card[data-highlighted="true"] { outline: 2px solid #e0b970; outline-offset: 1px; }
 .play-card[data-dimmed="true"] { opacity: .45; }
 .play-card-back { justify-content: center; align-items: center; background: repeating-linear-gradient(-40deg, #252e2a 0 4px,#333d36 4px 8px); border-color: #7e775d; color: #c8ad78; }
@@ -97,3 +97,8 @@ body {
 @keyframes card-arrive { from { opacity: .65; translate: 0 2px; } to { opacity: 1; translate: 0 0; } }
 .play-card[data-dimmed="true"] { animation: none; }
 .play-card-hover:hover { translate: 0 -3px; }
+
+.play-card { padding: 0; overflow: hidden; container-type: inline-size; }
+.play-card-face { position: absolute; inset: 0; font-family: Georgia, serif; }
+.play-card-index { position: absolute; inset: 6% auto auto 9%; font-size: clamp(8px, 30cqw, 26px); font-weight: 700; line-height: 1; }
+.play-card-suit { position: absolute; inset: 10% 0 0; display: grid; place-items: center; font-size: clamp(13px, 64cqw, 58px); line-height: 1; }

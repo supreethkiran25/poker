@@ -26,3 +26,11 @@
 | Full active-hand continuation after restart | Not implemented | Deterministic credit reconciliation is the chosen recovery policy. |
 | 200-hand concurrent smoke endurance | Implemented and verified | Four rooms, eight sockets, chip conservation on every settlement. |
 | Hosted staging and cross-network voice | Implemented but verification blocked | Hosted targets, separate devices and TURN access are required. |
+
+| Phase 3 feature | Status | Evidence |
+| --- | --- | --- |
+| Minimal playing-card faces | Implemented and verified | Unit test plus browser screenshots in a live table. |
+| Beta feedback and visible version | Implemented and verified | Chromium and WebKit acknowledged feedback. |
+| Server-controlled voice gate | Implemented and verified | Separate Chromium run with voice off. |
+| Monitored PostgreSQL endurance | Implemented and verified | 480 local hands with sampled CPU, heap, sockets, listeners and connections. |
+| Hosted preview, cross-device play and field latency | Not verified | Staging Vercel target, hosted Render access and isolated PostgreSQL configuration are pending. |

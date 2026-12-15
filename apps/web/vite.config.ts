@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
@@ -14,9 +15,21 @@ const serviceWorker: Plugin = {
   },
 };
 
+function buildVersion(): string {
+  const supplied = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VITE_APP_VERSION;
+  if (supplied && /^[a-z0-9-]{1,32}$/i.test(supplied)) return supplied;
+  if (supplied && /^[0-9a-f]{40}$/i.test(supplied)) return supplied.slice(0, 12);
+  try {
+    return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return 'local';
+  }
+}
+
 const isHttps = process.env.HTTP !== 'true' && !process.argv.includes('--no-https');
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(buildVersion()) },
   plugins: [
     react(),
     serviceWorker,

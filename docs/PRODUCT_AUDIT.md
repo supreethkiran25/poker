@@ -35,3 +35,7 @@ Baseline: main at `1564005fa1f7f1d8014043b5a26433a44aa55a0b`. Main remains the r
 ## Phase 2 findings
 
 The prior health check and happy-path multiplayer suites left a gap around the commit boundary. A mid-hand departure could return a partial stack before the hand outcome was durable. Restart testing now exercises rollback and repeated recovery. The browser test that toggled offline immediately did not establish a sustained interruption. Device background behavior and hosted reconnection remain acceptance gates.
+
+## Phase 3 findings
+
+The in-game card faces were visually busier than the Home reference. The shared card component now gives every rank the same concise layout. The beta needed actionable feedback, build identification and a server-controlled voice policy. Those are now present. Hosted staging access remains the blocker for real-world acceptance.

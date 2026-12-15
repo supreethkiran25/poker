@@ -7,3 +7,5 @@ The table is the product's defining surface. On phones, the board sits between s
 Controls use a 44px minimum target in the shell, visible focus, native form elements and short actionable messages. Prefer 8, 12, 16, 24 and 32px spacing steps. Use modest corners and simple borders. Keep gameplay legibility ahead of animation and honor reduced motion.
 
 On portrait screens, showdown cards occupy their own space below each opponent seat. This keeps reveals from covering the row above. Betting controls retain large touch targets, and the local hand stays in a dedicated region.
+
+The live deck follows the Home illustration. Every face uses the same cream stock, top-left serif rank and centered suit. Red suits use club red and black suits use deep green-black. Hole cards and community cards share the component and retain accessible labels. Winning outlines and folded-card dimming remain available.

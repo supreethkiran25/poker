@@ -47,6 +47,14 @@ function initDatabase(database: Storage): void {
       created_at BIGINT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS wallet_activity_player ON wallet_activity(player_id, id);
+    CREATE TABLE IF NOT EXISTS beta_feedback (
+      id ${autoId},
+      player_id TEXT NOT NULL,
+      message TEXT NOT NULL,
+      build TEXT NOT NULL,
+      created_at BIGINT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS beta_feedback_player_time ON beta_feedback(player_id, created_at);
     CREATE TABLE IF NOT EXISTS hand_participants (
       hand_id TEXT NOT NULL,
       player_id TEXT NOT NULL,
@@ -225,4 +233,15 @@ export function getPlayerSessions(playerId: string) {
     GROUP BY h.room_id, p.room_code, p.practice
     ORDER BY last_hand DESC LIMIT 10
   `).all(playerId);
+}
+
+export function recordBetaFeedback(playerId: string, message: string, build: string): boolean {
+  const database = getDatabase();
+  const now = Date.now();
+  const result = database.prepare(`
+    INSERT INTO beta_feedback (player_id, message, build, created_at)
+    SELECT ?, ?, ?, ?
+    WHERE (SELECT COUNT(*) FROM beta_feedback WHERE player_id = ? AND created_at >= ?) < 3
+  `).run(playerId, message, build, now, playerId, now - 3600000);
+  return result.changes === 1 || result.changes === 1n;
 }

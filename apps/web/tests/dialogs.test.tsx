@@ -1,4 +1,5 @@
 import React from 'react';
+import { CardView } from '../src/components/CardView.js';
 import '@testing-library/react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,4 +43,12 @@ describe('Betting actions', () => {
     fireEvent.click(screen.getByRole('button',{name:/raise to/i}));
     expect(action).toHaveBeenCalledWith('raise',300);
   });
+});
+
+
+it('renders one centered suit with a readable rank and accessible card label', () => {
+  render(<CardView card={{rank:5,suit:'h'}}/>);
+  const card = screen.getByRole('img', {name:'5 of hearts'});
+  expect(card.querySelector('.play-card-index')?.textContent).toBe('5');
+  expect(card.querySelector('.play-card-suit')?.textContent).toBe('♥');
 });

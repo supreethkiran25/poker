@@ -11,3 +11,5 @@ The process test in `tests/e2e/recovery.mjs` starts a fresh server on loopback, 
 | After hand settlement | Each player recovered the individual settled stack plus the unused wallet balance. Their combined balance was 200,000. |
 
 The interruption fixture stages a checkpoint write and kills the subprocess before commit. It does not inject a failure at every instruction of the live settlement handler. All five cases passed on SQLite and local PostgreSQL 16. Hosted PostgreSQL verification remains pending.
+
+Hosted process restart verification remains pending. Phase 3 does not change the cancellation and reconciliation policy.

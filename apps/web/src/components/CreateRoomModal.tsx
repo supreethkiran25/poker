@@ -1,22 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { DEFAULT_ROOM_CONFIG, RoomConfigSchema, type RoomConfig } from '@poker/shared';
-import { Plus } from 'lucide-react';
+import { Coins, Plus } from 'lucide-react';
 import { useAccountWallet } from '../utils/accountWallet.js';
 import { Sheet } from './ui/Sheet.js';
 
 interface Props {
   initialName: string;
   connected: boolean;
+  voiceAvailable?: boolean;
   error?: string | null;
   onClose: () => void;
   onCreate: (name: string, config: RoomConfig, buyIn?: number) => void;
 }
 
-export function CreateRoomModal({ initialName, connected, error, onClose, onCreate }: Props) {
+export function CreateRoomModal({ initialName, connected, voiceAvailable, error, onClose, onCreate }: Props) {
   const { coins } = useAccountWallet();
   const [displayName, setDisplayName] = useState(initialName);
   const [config, setConfig] = useState<RoomConfig>(() => ({ ...DEFAULT_ROOM_CONFIG, maxPlayers: 6, startingChips: Math.min(10000, coins) }));
   const [buyIn, setBuyIn] = useState('');
+  const [startingStack, setStartingStack] = useState(() => String(config.startingChips));
   const [message, setMessage] = useState('');
   function update<K extends keyof RoomConfig>(key: K, value: RoomConfig[K]) {
     setConfig(current => ({ ...current, [key]: value }));
@@ -25,9 +27,9 @@ export function CreateRoomModal({ initialName, connected, error, onClose, onCrea
 
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = RoomConfigSchema.safeParse(config);
+    const result = RoomConfigSchema.safeParse({ ...config, startingChips: Number(startingStack) });
     if (!result.success) return setMessage(result.error.issues[0].message);
-    const amount = buyIn === '' ? config.startingChips : Number(buyIn);
+    const amount = buyIn === '' ? result.data.startingChips : Number(buyIn);
     if (amount > coins) return setMessage('Your starting stack exceeds your available credits.');
     setMessage('');
     onCreate(displayName.trim(), result.data, amount);
@@ -42,7 +44,9 @@ export function CreateRoomModal({ initialName, connected, error, onClose, onCrea
         {Array.from({length: 9}, (_, i) => <option key={i + 2}>{i + 2}</option>)}
       </select>
       <label htmlFor="starting-chips">Starting stack</label>
-      <input id="starting-chips" type="number" step={1} min={0} max={100000000} required value={config.startingChips} onChange={e => update('startingChips', Number(e.target.value))}/>
+      <div className="club-chip-input"><Coins size={17} aria-hidden="true"/>
+        <input id="starting-chips" type="number" inputMode="numeric" step={1} min={0} max={100000000} required value={startingStack} onChange={event => { setStartingStack(event.target.value); setMessage(''); }}/>
+      </div>
       <details className="club-advanced"><summary>Advanced settings</summary><div className="club-form">
         <label htmlFor="host-name">Your display name</label><input id="host-name" value={displayName} maxLength={25} required onChange={e => setDisplayName(e.target.value)}/>
         <label htmlFor="host-buy-in">Your stack override</label><input id="host-buy-in" type="number" min={0} max={coins} step={1} value={buyIn} onChange={e => setBuyIn(e.target.value)} placeholder="Use starting stack"/>
@@ -55,7 +59,7 @@ export function CreateRoomModal({ initialName, connected, error, onClose, onCrea
         </select>
         {([
           ['voiceEnabled','Voice chat'], ['chatEnabled','Text chat'], ['reactionsEnabled','Reactions'],
-        ] as const).map(([key,label]) => <label className="club-toggle" key={key}><input type="checkbox" checked={Boolean(config[key])} onChange={e => update(key,e.target.checked)}/>{label}</label>)}
+        ] as const).filter(([key]) => key !== 'voiceEnabled' || voiceAvailable !== false).map(([key,label]) => <label className="club-toggle" key={key}><input type="checkbox" checked={Boolean(config[key])} onChange={e => update(key,e.target.checked)}/>{label}</label>)}
       </div></details>
       {(message || error) && <p role="alert" className="club-error">{message || error}</p>}
       <button className="club-button club-primary" disabled={!connected}><Plus size={18}/> Create table</button>
