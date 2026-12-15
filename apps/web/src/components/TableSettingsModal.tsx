@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   X,
   ArrowLeft,
@@ -6,7 +6,6 @@ import {
   VolumeX,
   Sparkles,
   MessageSquare,
-  Clock,
   History,
   BookOpen,
   Check,
@@ -21,7 +20,6 @@ import type { RoomConfig } from '@poker/shared';
 interface TableSettingsModalProps {
   roomCode?: string;
   isHost?: boolean;
-  currentTurnTimer?: number;
   isVoiceActive?: boolean;
   isMuted?: boolean;
   onToggleMute?: () => void;
@@ -34,7 +32,6 @@ interface TableSettingsModalProps {
 export const TableSettingsModal: React.FC<TableSettingsModalProps> = ({
   roomCode,
   isHost = false,
-  currentTurnTimer = 30,
   isVoiceActive = false,
   isMuted = false,
   onToggleMute,
@@ -68,18 +65,7 @@ export const TableSettingsModal: React.FC<TableSettingsModalProps> = ({
     return localStorage.getItem('poker_reactions_enabled') !== 'false';
   });
 
-  const [turnTimer, setTurnTimer] = useState<15 | 30 | 45 | 60>(() => {
-    const val = currentTurnTimer as 15 | 30 | 45 | 60;
-    return [15, 30, 45, 60].includes(val) ? val : 30;
-  });
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
-
-  // Sync turn timer prop if updated
-  useEffect(() => {
-    if (currentTurnTimer && [15, 30, 45, 60].includes(currentTurnTimer as any)) {
-      setTurnTimer(currentTurnTimer as 15 | 30 | 45 | 60);
-    }
-  }, [currentTurnTimer]);
 
   const handleSave = () => {
     // 1. Persist local preferences
@@ -93,10 +79,9 @@ export const TableSettingsModal: React.FC<TableSettingsModalProps> = ({
     // 2. Apply Sound
     soundManager.setMuted(!soundEnabled);
 
-    // 3. If Host, emit updated game turn timer to server
+    // 3. If Host, send updated table chat settings
     if (isHost && onUpdateConfig) {
       onUpdateConfig({
-        turnTimerSeconds: turnTimer,
         chatEnabled,
         reactionsEnabled,
       });
@@ -267,34 +252,6 @@ export const TableSettingsModal: React.FC<TableSettingsModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              {/* Turn Timer */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-900/60 border border-zinc-800/80">
-                <div className="flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-amber-400" />
-                  <div>
-                    <div className="font-bold text-zinc-200">Player Decision Timer</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Seconds allowed per turn</div>
-                  </div>
-                </div>
-
-                {isHost ? (
-                  <select
-                    value={turnTimer}
-                    onChange={(e) => setTurnTimer(Number(e.target.value) as 15 | 30 | 45 | 60)}
-                    className="bg-zinc-950 border border-amber-500/50 text-amber-300 font-mono text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-amber-400 cursor-pointer"
-                  >
-                    <option value={15}>15s (Turbo)</option>
-                    <option value={30}>30s (Standard)</option>
-                    <option value={45}>45s (Relaxed)</option>
-                    <option value={60}>60s (Slow)</option>
-                  </select>
-                ) : (
-                  <span className="font-mono font-bold text-amber-300 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-800">
-                    {turnTimer}s
-                  </span>
-                )}
-              </div>
-
               {/* Chat & Reactions Toggles */}
               <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-900/60 border border-zinc-800/80">
                 <div className="flex items-center gap-2.5">

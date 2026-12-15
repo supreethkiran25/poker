@@ -29,7 +29,7 @@ export function useAppUpdate() {
 
   return worker ? () => {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!location.pathname.startsWith('/room/')) location.reload();
+      location.reload();
     }, { once: true });
     worker.postMessage('APPLY_UPDATE');
   } : undefined;

@@ -52,7 +52,6 @@ export function PokerTable({
   practice = false, actionBlocked = false,
 }: PokerTableProps) {
   const [panel, setPanel] = useState<Panel>();
-  const [seconds, setSeconds] = useState<number | null>(null);
   const [copyState, setCopyState] = useState('');
   const me = gameState.players.find(player => player.id === myPlayerId);
   const complete = gameState.phase === 'HAND_COMPLETE';
@@ -66,15 +65,6 @@ export function PokerTable({
   const myReady = roomState.nextHandReadyPlayerIds?.includes(myPlayerId) ?? false;
   const canRebuy = Boolean(me && (me.chips === 0 || me.hasFolded || complete));
   const close = () => setPanel(undefined);
-
-  useEffect(() => {
-    const expiry = gameState.turnExpiresAt;
-    if (!expiry) { setSeconds(null); return; }
-    const update = () => setSeconds(Math.max(0, Math.ceil((expiry - Date.now()) / 1000)));
-    update();
-    const timer = setInterval(update, 400);
-    return () => clearInterval(timer);
-  }, [gameState.turnExpiresAt]);
 
   useEffect(() => {
     setPanel(current => !complete && current === 'recap' ? undefined : current);
@@ -98,7 +88,7 @@ export function PokerTable({
         <button className="club-icon" aria-label="Table menu" onClick={() => setPanel('menu')}><MoreHorizontal size={22}/></button>
       </div>
     </header>
-    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} seconds={seconds}/>
+    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers}/>
     <footer className="table-actions">
       {result && result.result.winners.length > 0 && <div className="table-result" data-complete={complete} role="status">
         <span>Hand {result.hand}{result.result.potBreakdown.some(pot => pot.winnerIds.length > 1) ? ' · Split pot' : ''}</span>
@@ -122,6 +112,7 @@ export function PokerTable({
       {!practice && <button className="club-button" onClick={() => { setCopyState(''); setPanel('invite'); }}><Share2 size={17}/> Invite friends</button>}
       {canRebuy && <button className="club-button" onClick={() => setPanel('rebuy')}>Add chips</button>}
       {me?.isHost && onAddBot && <button className="club-button" onClick={() => setPanel('bots')}><Bot size={17}/> Manage bots</button>}
+      {gameState.legalActions.some(action => action.type === 'fold') && <button className="club-button" disabled={actionBlocked} onClick={() => { close(); onAction('fold'); }}>Fold hand</button>}
       <button className="club-button" onClick={() => setPanel('history')}><History size={17}/> Hand history</button>
       <button className="club-button" onClick={() => setPanel('ledger')}><Receipt size={17}/> Game summary</button>
       <button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={17}/> Game rules</button>
@@ -141,7 +132,7 @@ export function PokerTable({
       onRebuy={amount => { close(); onRebuyChips?.(amount); }} onLeave={() => setPanel('leave')}/>}
     {panel === 'history' && <HandHistoryModal roomCode={roomState.code} onClose={close}/>}
     {panel === 'rules' && <RulesModal onClose={close}/>}
-    {panel === 'settings' && <TableSettingsModal roomCode={roomState.code} isHost={Boolean(me?.isHost)} currentTurnTimer={gameState.turnDuration}
+    {panel === 'settings' && <TableSettingsModal roomCode={roomState.code} isHost={Boolean(me?.isHost)}
       isVoiceActive={isVoiceActive} isMuted={isMuted} onToggleMute={onToggleMute} onUpdateConfig={onUpdateConfig}
       onOpenHistory={() => setPanel('history')} onOpenRules={() => setPanel('rules')} onClose={close}/>}
     {(panel === 'ledger' || panel === 'leave') && <GameSummaryModal mode={panel === 'leave' ? 'LEAVING' : 'IN_GAME'}

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
-import { Activity as ActivityIcon, ArrowDownRight, ArrowRight, BookOpen, CircleHelp, Coins, House, LogIn, Plus, Settings2, Spade, Trophy, UserRound } from 'lucide-react';
+import { Activity as ActivityIcon, ArrowRight, BookOpen, CircleHelp, Coins, House, LogIn, Plus, Settings2, Spade, Trophy, UserRound } from 'lucide-react';
 import { formatChips, type BotDifficulty } from '@poker/shared';
 import type { Activity, ConnectionState } from '../hooks/useSocket.js';
 import { soundManager } from '../audio/sound-manager.js';
@@ -93,7 +93,7 @@ function Practice({ onClose, play, enabled }: { onClose: () => void; play: Landi
   </form></Sheet>;
 }
 
-function ActivityView({ load, connected, compact = false }: { load: LandingProps['loadActivity']; connected: boolean; compact?: boolean }) {
+function ActivityView({ load, connected }: { load: LandingProps['loadActivity']; connected: boolean }) {
   const [activity, setActivity] = useState<Activity>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -108,17 +108,15 @@ function ActivityView({ load, connected, compact = false }: { load: LandingProps
   if (error) return <p role="alert">Activity is unavailable. <button className="club-link" onClick={() => setAttempt(count => count + 1)}>Try again</button></p>;
   if (!connected && !activity) return <p>Connect to view your activity.</p>;
   if (!activity) return <p role="status">Loading activity…</p>;
-  const hands = compact ? activity.hands.slice(0, 3) : activity.hands;
+  const hands = activity.hands;
   return <div className="club-activity">
-    {!compact && <>
-      <h2>Recent sessions</h2>
-      {activity.sessions.length === 0 && <p>No completed sessions yet.</p>}
-      {activity.sessions.map(item => <div className="club-record" key={item.room_id}><Spade size={17}/><span>{item.practice ? 'Practice' : `Table ${item.room_code}`}<small>{new Date(item.last_hand).toLocaleDateString()}</small></span><b>{item.hands} {item.hands === 1 ? 'hand' : 'hands'}</b></div>)}
-      <h2>Recent hands</h2>
-    </>}
+    <h2>Recent sessions</h2>
+    {activity.sessions.length === 0 && <p>No completed sessions yet.</p>}
+    {activity.sessions.map(item => <div className="club-record" key={item.room_id}><Spade size={17}/><span>{item.practice ? 'Practice' : `Table ${item.room_code}`}<small>{new Date(item.last_hand).toLocaleDateString()}</small></span><b>{item.hands} {item.hands === 1 ? 'hand' : 'hands'}</b></div>)}
+    <h2>Recent hands</h2>
     {hands.length === 0 && <p>No completed hands yet.</p>}
     {hands.map(hand => <div className="club-record" key={hand.id}><Trophy size={17}/><span>{hand.practice ? 'Practice' : `Table ${hand.room_code}`}<small>Hand {hand.hand_number} · {new Date(hand.created_at).toLocaleDateString()}</small></span><b>{formatChips(hand.total_pot)} pot</b></div>)}
-    {!compact && <><h2>Credit changes</h2>{activity.credits.length === 0 && <p>No credit changes yet.</p>}{activity.credits.map(item => <div className="club-record" key={item.id}><Coins size={17}/><span>{item.reason}<small>{new Date(item.created_at).toLocaleDateString()}</small></span><b>{item.delta > 0 ? '+' : ''}{formatChips(item.delta)}</b></div>)}</>}
+    <h2>Credit changes</h2>{activity.credits.length === 0 && <p>No credit changes yet.</p>}{activity.credits.map(item => <div className="club-record" key={item.id}><Coins size={17}/><span>{item.reason}<small>{new Date(item.created_at).toLocaleDateString()}</small></span><b>{item.delta > 0 ? '+' : ''}{formatChips(item.delta)}</b></div>)}
   </div>;
 }
 
@@ -209,7 +207,7 @@ export function LandingPage(props: LandingProps) {
           <div className="club-hero-art" aria-hidden="true"><div className="club-hero-oval"/><div className="club-hero-card club-card-heart"><b>K</b><span>♥</span></div><div className="club-hero-card club-card-spade"><b>A</b><span>♠</span></div></div>
         </section>
         {tools}</>}
-        {section === 'home' && <section className="club-recent"><div className="club-section-head"><h2>Recent activity</h2><button className="club-link" onClick={() => navigate('/activity')}>View activity <ArrowDownRight size={17}/></button></div><ActivityView load={props.loadActivity} connected={connected} compact /><button className="club-link club-home-rules" onClick={() => setPanel('rules')}><BookOpen size={16}/> Game rules</button></section>}
+        {section === 'home' && <button className="club-link club-home-rules" onClick={() => setPanel('rules')}><BookOpen size={16}/> Game rules</button>}
       </>}
       {section === 'activity' && <ActivityView load={props.loadActivity} connected={connected} />}
       {section === 'profile' && <>

@@ -67,7 +67,6 @@ export function LobbyView({
       </section>
       <section className="lobby-controls" aria-label="Table controls">
         <dl><div><dt>Blinds</dt><dd>{formatChips(roomState.config.smallBlind)} / {formatChips(roomState.config.bigBlind)}</dd></div>
-          <div><dt>Turn time</dt><dd>{roomState.config.turnTimerSeconds}s</dd></div>
           <div><dt>Default stack</dt><dd>{formatChips(roomState.config.startingChips)}</dd></div></dl>
         <button className="club-button" onClick={() => { setCopied(''); setPanel('invite'); }}><Link2 size={18}/> Invite friends</button>
         {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}

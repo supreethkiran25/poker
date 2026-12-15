@@ -4,6 +4,7 @@ import { onboard } from './helpers.js';
 test('home, setup, lobby and profile fit the viewport', async ({page}) => {
   await page.goto('/');
   await expect(page.getByRole('heading', {name:'Home',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Recent activity'})).toHaveCount(0);
   const width = page.viewportSize()!.width;
   const noOverflow = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await noOverflow();

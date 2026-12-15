@@ -17,8 +17,8 @@ function includesCard(cards: Card[], target: Card) {
   return cards.some(card => card.suit === target.suit && card.rank === target.rank);
 }
 
-function Seat({ player, game, local, talking, seconds }: {
-  player: PlayerPublicState; game: GamePublicState; local?: boolean; talking: boolean; seconds: number | null;
+function Seat({ player, game, local, talking }: {
+  player: PlayerPublicState; game: GamePublicState; local?: boolean; talking: boolean;
 }) {
   const { seatIndex, hasFolded, isAllIn, isConnected, currentBet, isTurn } = player;
   const blind = seatIndex === game.bigBlindSeat ? 'BB' : seatIndex === game.smallBlindSeat ? 'SB' : '';
@@ -32,7 +32,6 @@ function Seat({ player, game, local, talking, seconds }: {
       <span className="felt-name" title={player.name}>{local ? 'You' : player.name}<small>{formatChips(player.chips)}</small></span>
       {!isConnected && <span aria-label="Disconnected"><WifiOff size={13}/></span>}
       {talking && <span title="Speaking" aria-label="Speaking"><Radio size={13}/></span>}
-      {isTurn && seconds !== null && <time aria-label="Turn time remaining">{seconds}s</time>}
     </div>
     <div className="felt-seat-detail">
       {seatIndex === game.dealerSeat && <abbr title="Dealer" aria-label="Dealer">D</abbr>}
@@ -43,8 +42,8 @@ function Seat({ player, game, local, talking, seconds }: {
   </div>;
 }
 
-export function TableArena({ game, myPlayerId, speakingPeers, seconds }: {
-  game: GamePublicState; myPlayerId: string; speakingPeers: Record<string, boolean>; seconds: number | null;
+export function TableArena({ game, myPlayerId, speakingPeers }: {
+  game: GamePublicState; myPlayerId: string; speakingPeers: Record<string, boolean>;
 }) {
   const me = game.players.find(player => player.id === myPlayerId);
   const ordered = game.players.filter(player => player.id !== myPlayerId)
@@ -69,10 +68,11 @@ export function TableArena({ game, myPlayerId, speakingPeers, seconds }: {
         {ordered.map((player, i) => {
           const [column,row] = positions[i];
           const reveal = reveals.find(hand => hand.playerId === player.id);
+          const cards = reveal?.cards ?? player.holeCards.filter(card => 'hidden' in card);
           const winningCards = winners.find(winner => winner.playerId === player.id)?.winningCards ?? [];
           return <div className="felt-opponent" key={player.id} style={{ '--seat-x':column, '--seat-y':row } as CSSProperties}>
-            <Seat player={player} game={game} talking={Boolean(speakingPeers[player.id])} seconds={seconds}/>
-            {reveal && <div className="felt-reveal">{reveal.cards.map(card => <CardView key={`${card.rank}${card.suit}`} card={card} size="xs" isHighlighted={includesCard(winningCards,card)}/>)}</div>}
+            <Seat player={player} game={game} talking={Boolean(speakingPeers[player.id])}/>
+            {cards.length > 0 && <div className="felt-reveal" data-hidden={!reveal}>{cards.map((card, index) => <CardView key={index} card={card} size="xs" isDimmed={player.hasFolded} isHighlighted={!('hidden' in card) && includesCard(winningCards,card)}/>)}</div>}
           </div>;
         })}
       </div>
@@ -88,7 +88,7 @@ export function TableArena({ game, myPlayerId, speakingPeers, seconds }: {
       </div>
       {me && <section className="felt-self" aria-label="Your hand">
         <div className="felt-hand">{(!me.hasFolded || foldedVisible) && me.holeCards.map((card, i) => <CardView key={i} card={card} isDimmed={me.hasFolded} isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)}/>)}</div>
-        <div><Seat player={me} game={game} local talking={Boolean(speakingPeers[me.id])} seconds={seconds}/>{equity && <p className="felt-equity">{Math.round(equity.winPercent)}% estimated equity</p>}</div>
+        <div><Seat player={me} game={game} local talking={Boolean(speakingPeers[me.id])}/>{equity && <p className="felt-equity">{Math.round(equity.winPercent)}% estimated equity</p>}</div>
       </section>}
     </div>
   </main>;

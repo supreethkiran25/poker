@@ -54,9 +54,6 @@ export function CreateRoomModal({ initialName, connected, voiceAvailable, error,
           <label htmlFor="small-blind">Small blind<input id="small-blind" type="number" min={1} max={500000} step={1} value={config.smallBlind} onChange={e => update('smallBlind', Number(e.target.value))}/></label>
           <label htmlFor="big-blind">Big blind<input id="big-blind" type="number" min={2} max={1000000} step={1} value={config.bigBlind} onChange={e => update('bigBlind', Number(e.target.value))}/></label>
         </div>
-        <label htmlFor="turn-duration">Turn duration</label><select id="turn-duration" value={config.turnTimerSeconds} onChange={e => update('turnTimerSeconds', Number(e.target.value) as RoomConfig['turnTimerSeconds'])}>
-          {[15,30,45,60].map(seconds => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
-        </select>
         {([
           ['voiceEnabled','Voice chat'], ['chatEnabled','Text chat'], ['reactionsEnabled','Reactions'],
         ] as const).filter(([key]) => key !== 'voiceEnabled' || voiceAvailable !== false).map(([key,label]) => <label className="club-toggle" key={key}><input type="checkbox" checked={Boolean(config[key])} onChange={e => update(key,e.target.checked)}/>{label}</label>)}

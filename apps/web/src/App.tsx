@@ -108,7 +108,7 @@ export function App() {
     </div>}
     {(game.errorNotification || voice.micError) && (!panel || voice.micError) &&
       <div className="app-error" role="alert"><AlertCircle size={17}/>{game.errorNotification || voice.micError}</div>}
-    {!roomState && applyUpdate && !inviteCode && <div className="app-connection" role="status">PokerCircle update available <button onClick={applyUpdate}>Update</button></div>}
+    {!roomState && game.isConnected && applyUpdate && <div className="app-connection" role="status">PokerCircle update available <button onClick={applyUpdate}>Update</button></div>}
     {(!roomState || minimized) && <LandingPage
       playerName={game.playerName} avatar={game.avatar} connection={connection}
       updateProfile={game.updateProfile} loadActivity={game.loadActivity} submitFeedback={game.submitFeedback} voiceAvailable={game.voiceAvailable}

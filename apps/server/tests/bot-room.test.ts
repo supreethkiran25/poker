@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ClientSocket, type Socket as ClientSocketType } from 'socket.io-client';
@@ -81,6 +81,25 @@ describe('Bot Integration & Automation', () => {
       expect(room.players.get('host-1')!.chips).toBe(1000);
     });
 
+    it('keeps a human turn open past the old multiplayer deadline', () => {
+      vi.useFakeTimers();
+      try {
+        const room = new Room('host', 'Alice', 'avatar-1');
+        room.addPlayer('guest', 'Blair', 'avatar-2');
+        room.setPlayerReady('guest', true);
+        room.startGame();
+        const before = room.getGamePublicState('host');
+        expect(before.activePlayerId).toBe('host');
+        vi.advanceTimersByTime(120000);
+        const after = room.getGamePublicState('host');
+        expect(after.turnExpiresAt).toBeNull();
+        expect(after.activePlayerId).toBe(before.activePlayerId);
+        expect(after.actionRevision).toBe(before.actionRevision);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('automates bot turns during gameplay', async () => {
       const room = new Room('host-1', 'Alice', 'avatar-1');
       const bot = room.addBot('shark');
@@ -108,7 +127,6 @@ describe('Bot Integration & Automation', () => {
       }
 
       room.clearBotTimer();
-      room.clearTurnTimer();
       room.clearNextHandTimer();
     });
   });

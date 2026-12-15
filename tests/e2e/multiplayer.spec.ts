@@ -56,7 +56,8 @@ test('private invite keeps seats, chat and authoritative settlement in sync', as
     await host.getByRole('button',{name:'Close',exact:true}).click();
     await guest.getByRole('button',{name:'Close',exact:true}).click();
     const turnStart = performance.now();
-    await host.getByRole('button',{name:'Fold',exact:true}).click();
+    await host.getByRole('button',{name:'Table menu'}).click();
+    await host.getByRole('button',{name:'Fold hand',exact:true}).click();
     await expect(host.getByText('Hand 1 complete',{exact:true})).toBeVisible();
     await expect(guest.getByText('Hand 1 complete',{exact:true})).toBeVisible();
     if (process.env.POKER_MEASURE) console.log(`Browser click to both rendered settlements (${browserName}, loopback): ${Math.round(performance.now() - turnStart)} ms`);
@@ -109,9 +110,12 @@ test('practice runs repeated hands after microphone denial', async ({page, brows
       await expect(page.getByRole('heading',{name:'Practice table'})).toBeVisible();
     }
     const complete = page.getByText(`Hand ${hand} complete`,{exact:true});
-    const fold = page.getByRole('button',{name:'Fold',exact:true});
-    await expect(fold.or(complete).first()).toBeVisible({timeout:12000});
-    if (await fold.isVisible()) await fold.click();
+    const betting = page.getByRole('region',{name:'Betting actions'});
+    await expect(betting.or(complete).first()).toBeVisible({timeout:12000});
+    if (await betting.isVisible()) {
+      await page.getByRole('button',{name:'Table menu'}).click();
+      await page.getByRole('button',{name:'Fold hand',exact:true}).click();
+    }
     await expect(complete).toBeVisible();
     if (hand < 5) await page.getByRole('button',{name:'Deal next hand'}).click();
   }
@@ -180,6 +184,15 @@ test('room-code join plays all four streets and renders the same showdown', asyn
     await join.getByRole('button',{name:'Join table'}).click();
     await guest.getByRole('button',{name:'I’m ready'}).click();
     await host.getByRole('button',{name:'Start game'}).click();
+    const slider = host.getByRole('slider',{name:'Raise amount slider'});
+    const minimum = Number(await slider.getAttribute('min'));
+    await slider.press('ArrowRight');
+    await expect(host.getByLabel('Raise to',{exact:true})).toHaveValue(String(minimum + 1));
+    await expect(host.getByRole('button',{name:'Fold',exact:true})).toHaveCount(0);
+    for (const page of [host,guest]) {
+      await expect(page.locator('.felt-opponents').getByRole('img',{name:'Face-down card'})).toHaveCount(2);
+      await expect(page.getByLabel('Turn time remaining')).toHaveCount(0);
+    }
     await host.getByRole('button',{name:/^Call /}).click();
     await guest.getByRole('button',{name:'Check',exact:true}).click();
     for (const [street,count] of [['Flop',3],['Turn',4],['River',5]] as const) {
@@ -196,6 +209,7 @@ test('room-code join plays all four streets and renders the same showdown', asyn
       await expect(page.getByText('Hand 1 complete',{exact:true})).toBeVisible();
       await expect(page.locator('.felt-street strong')).toContainText('200 awarded');
       await expect(page.locator('.table-result li').first()).toContainText('won');
+      await expect(page.locator('.felt-reveal[data-hidden=false] [role=img]')).toHaveCount(2);
     }
   } finally {
     await mobile.close();
