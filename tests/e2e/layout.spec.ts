@@ -63,6 +63,8 @@ test('ten occupied seats fit on the smallest phone', async ({page}) => {
   for (const [i, box] of boxes.entries()) {
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(320);
+    if (i < 10) expect(box.right - box.left).toBeGreaterThanOrEqual(80);
+
     for (const other of boxes.slice(i + 1)) {
       expect(box.right <= other.left || other.right <= box.left || box.bottom <= other.top || other.bottom <= box.top).toBe(true);
     }

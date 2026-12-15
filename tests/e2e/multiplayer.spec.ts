@@ -7,6 +7,19 @@ test('private invite keeps seats, chat and authoritative settlement in sync', as
   try {
     const host = await hostContext.newPage();
     const guest = await guestContext.newPage();
+    await guest.addInitScript(() => {
+      const sockets: WebSocket[] = [];
+      const NativeSocket = window.WebSocket;
+      window.WebSocket = class extends NativeSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          sockets.push(this);
+        }
+      };
+      window.addEventListener('poker-test-drop', () => {
+        for (const socket of sockets) if (socket.readyState === NativeSocket.OPEN) socket.close();
+      });
+    });
     await host.goto('http://127.0.0.1:4411');
     const invite = await createTable(host, 'Avery');
     await guest.goto(invite);
@@ -27,7 +40,12 @@ test('private invite keeps seats, chat and authoritative settlement in sync', as
     await guest.reload();
     await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(cards);
     await guestContext.setOffline(true);
+    await guest.evaluate(() => window.dispatchEvent(new Event('poker-test-drop')));
+    await expect(guest.getByRole('status').filter({hasText:'Reconnecting'})).toBeVisible();
+    if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') await guest.screenshot({path:`${process.env.POKER_SCREENSHOTS}/390-reconnecting.png`});
     await guestContext.setOffline(false);
+    await expect(guest.getByRole('status').filter({hasText:'Reconnecting'})).toHaveCount(0);
+    await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(cards);
     await guest.getByRole('button',{name:'Table chat'}).click();
     await guest.getByRole('textbox',{name:'Message'}).fill('Good luck!');
     await guest.getByRole('button',{name:'Send message'}).click();

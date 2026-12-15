@@ -30,3 +30,5 @@ After the dependency upgrade, the production entry measured 54.59 kB gzip versus
 The Phase 1 build and 60 tests were independently rerun. The Phase 2 Chromium and WebKit matrix passed 15 checks with one WebKit offline test intentionally skipped. See the [restart report](RECOVERY_TEST_REPORT.md) and [endurance and bundle report](PERFORMANCE_REPORT.md) for additional results.
 
 An additional 320 × 568 Chromium case filled all ten seats. It checked the opponent seats, community board and local cards for overlapping bounds, and verified the bot panel after its scroll fix.
+
+The reconnect test now closes the guest WebSocket while its browser context is offline, observes the reconnection status, restores connectivity, and compares private cards before continuing. Both Chromium and WebKit passed. The final browser matrix had 16 passing checks and eight scoped skips. Firefox still failed during browser launch.

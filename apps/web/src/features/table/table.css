@@ -46,7 +46,7 @@
   .felt-layout { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-height: min(410px, calc(100dvh - 134px)); padding: clamp(14px, 5dvh, 46px) 5px 12px; gap: 12px; }
   .felt-surface { inset: 9% 0 0; border-radius: 38% / 25%; border-width: 6px; padding: 10px; }
   .felt-opponents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  .felt-opponent { width: 100%; }
+  .felt-opponent { grid-area: auto; width: 100%; }
   .felt-opponent:only-child { grid-column: 2; }
   .felt-seat { padding: 4px; font-size: 11px; }
   .felt-avatar { width: 18px; height: 18px; font-size: 12px; }
