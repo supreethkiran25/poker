@@ -15,7 +15,8 @@ import {
   DEFAULT_ROOM_CONFIG,
 } from '@poker/shared';
 import { PokerEngine, decideBotAction } from '@poker/poker-engine';
-import { recordHandHistory } from '../db/database.js';
+import { checkpointSeats, settleSeat, transaction } from '../db/wallet.js';
+import { recordHandHistory, recordHandParticipants } from '../db/database.js';
 
 export function generateRoomCode(): string {
   // 5 random numbers e.g. "48201"
@@ -38,12 +39,17 @@ export interface RoomPlayer {
 }
 
 export class Room {
+  public isPractice = false;
+  public actionRevision = 0;
   public id: string;
   public code: string;
   public hostId: string;
   public config: RoomConfig;
   public players: Map<string, RoomPlayer> = new Map();
   public ledger: Map<string, PlayerLedgerEntry> = new Map();
+  private pendingReturns = new Map<string, number>();
+  public onWalletSettled?: (playerId: string) => void;
+  private handParticipants: string[] = [];
   public totalHandsPlayed: number = 0;
   public biggestPotSeen: number = 0;
   public engine: PokerEngine;
@@ -149,11 +155,16 @@ export class Room {
         handsWon: 0,
       });
     } else {
+      if (existingLedger.status === 'LEFT') {
+        existingLedger.priorCashOuts = (existingLedger.priorCashOuts ?? 0) + existingLedger.currentChips;
+        existingLedger.totalInvested += effectiveBuyIn;
+        existingLedger.leftAt = undefined;
+      }
       existingLedger.status = 'ACTIVE';
       existingLedger.playerName = name;
       existingLedger.avatar = avatar;
       existingLedger.currentChips = internal.chips;
-      existingLedger.netProfitLoss = existingLedger.currentChips - existingLedger.totalInvested;
+      existingLedger.netProfitLoss = existingLedger.currentChips + (existingLedger.priorCashOuts ?? 0) - existingLedger.totalInvested;
     }
 
     return player;
@@ -322,34 +333,47 @@ export class Room {
     }, thinkDelay);
   }
 
-  public removePlayer(id: string): void {
+  public removePlayer(id: string, returnWallet = false): number {
     const p = this.players.get(id);
-    if (!p) return;
+    if (!p) return 0;
+    const wasPlaying = this.engine.isHandInProgress();
 
     if (this.botTimerHandle && this.engine.getActivePlayerId() === id) {
       this.clearBotTimer();
     }
 
-    const internal = this.engine.getPlayer(id);
-    const finalChips = internal ? internal.chips : p.chips;
+    const finalChips = this.engine.removePlayer(id) ?? p.chips;
+    this.players.delete(id);
+    this.nextHandReadyPlayers.delete(id);
+    this.actionRevision++;
 
     // Permanently record final state in Room Ledger
     const entry = this.ledger.get(id);
     if (entry) {
       entry.currentChips = finalChips;
-      entry.netProfitLoss = finalChips - entry.totalInvested;
+      entry.netProfitLoss = finalChips + (entry.priorCashOuts ?? 0) - entry.totalInvested;
       entry.status = 'LEFT';
       entry.leftAt = Date.now();
     }
 
-    this.engine.removePlayer(id);
-    this.players.delete(id);
-
     if (p.isHost && this.players.size > 0) {
-      const next = Array.from(this.players.values())[0];
+      const next = [...this.players.values()].find(player => !player.isBot) ?? [...this.players.values()][0];
       next.isHost = true;
       this.hostId = next.id;
+      this.engine.setHost(next.id);
     }
+
+    if (returnWallet) {
+      if (wasPlaying) this.pendingReturns.set(id, finalChips);
+      else settleSeat(id, this.id, finalChips);
+    }
+    if (wasPlaying && this.engine.getPhase() === 'HAND_COMPLETE') {
+      this.onHandFinished();
+    } else if (wasPlaying && this.engine.isHandInProgress()) {
+      this.startTurnTimer();
+      this.scheduleBotTurnIfNeeded();
+    }
+    return finalChips;
   }
 
   public setPlayerReady(id: string, ready: boolean): void {
@@ -373,7 +397,7 @@ export class Room {
     if (this.players.size < 2) {
       return { canStart: false, reason: 'Need at least 2 players to start' };
     }
-    const unready = Array.from(this.players.values()).filter((p) => !p.isReady);
+    const unready = Array.from(this.players.values()).filter((p) => !p.isReady || !p.isConnected);
     if (unready.length > 0) {
       return {
         canStart: false,
@@ -389,9 +413,15 @@ export class Room {
       throw new Error(check.reason);
     }
 
+    if (this.engine.isHandInProgress()) throw new Error('The current hand is still in progress.');
+    this.handParticipants = [...this.players.values()].filter(player => !player.isBot && (this.engine.getPlayer(player.id)?.chips ?? 0) > 0).map(player => player.id);
     this.engine.startHand();
-    this.startTurnTimer();
-    this.scheduleBotTurnIfNeeded();
+    this.actionRevision++;
+    if (this.engine.getPhase() === 'HAND_COMPLETE') this.onHandFinished();
+    else {
+      this.startTurnTimer();
+      this.scheduleBotTurnIfNeeded();
+    }
   }
 
   public handlePlayerAction(
@@ -401,8 +431,9 @@ export class Room {
     amount?: number
   ): { success: boolean; error?: string } {
     // Idempotency check
-    if (this.recentActionIds.has(actionId)) {
-      return { success: true };
+    const requestKey = `${playerId}:${actionId}`;
+    if (this.recentActionIds.has(requestKey)) {
+      return { success: false, error: 'This action has already been applied.' };
     }
 
     const res = this.engine.handleAction(playerId, { type, amount });
@@ -410,7 +441,8 @@ export class Room {
       return res;
     }
 
-    this.recentActionIds.add(actionId);
+    this.actionRevision++;
+    this.recentActionIds.add(requestKey);
     // Limit cache size
     if (this.recentActionIds.size > 500) {
       const first = this.recentActionIds.values().next().value;
@@ -502,19 +534,29 @@ export class Room {
     this.clearBotTimer();
     this.clearNextHandTimer();
     const state = this.engine.toPublicState('system');
-    if (state.lastHandResult) {
-      recordHandHistory(
-        crypto.randomUUID(),
-        this.id,
-        state.handNumber,
-        state.dealerSeat,
-        state.communityCards,
-        state.pot,
-        state.lastHandResult.winners,
-        state.lastHandResult.showdownHands
-      );
-    }
+    transaction(() => {
+      if (state.lastHandResult) {
+        const handId = `${this.id}:${state.handNumber}`;
+        recordHandHistory(
+          handId,
+          this.id,
+          state.handNumber,
+          state.dealerSeat,
+          state.communityCards,
+          state.pot,
+          state.lastHandResult.winners,
+          state.lastHandResult.showdownHands
+        );
+        recordHandParticipants(handId, this.handParticipants, this.code, this.isPractice);
+      }
 
+      if (!this.isPractice) {
+        checkpointSeats(this.id, this.engine.getPlayers().flatMap(player => player && !player.isBot ? [player] : []));
+      }
+      for (const [playerId, chips] of this.pendingReturns) settleSeat(playerId, this.id, chips);
+    });
+    for (const playerId of this.pendingReturns.keys()) this.onWalletSettled?.(playerId);
+    this.pendingReturns.clear();
     this.totalHandsPlayed += 1;
     if (state.pot > this.biggestPotSeen) {
       this.biggestPotSeen = state.pot;
@@ -618,7 +660,7 @@ export class Room {
     const defaultAmount = this.config.startingChips || 100000;
     const finalAmount = amount && amount > 0 ? amount : defaultAmount;
 
-    if (finalAmount < 100) {
+    if (!Number.isSafeInteger(finalAmount) || finalAmount < 100) {
       return {
         success: false,
         reason: 'Minimum rebuy amount is ₹100.',
@@ -666,7 +708,7 @@ export class Room {
       entry.rebuysTotal += finalAmount;
       entry.totalInvested = entry.initialBuyIn + entry.rebuysTotal;
       entry.currentChips = player.chips;
-      entry.netProfitLoss = entry.currentChips - entry.totalInvested;
+      entry.netProfitLoss = entry.currentChips + (entry.priorCashOuts ?? 0) - entry.totalInvested;
       entry.status = 'ACTIVE';
 
       if (this.onStateChanged) {
@@ -727,7 +769,7 @@ export class Room {
   }
 
   public startNextHand(): { success: boolean; reason?: string } {
-    this.clearNextHandTimer();
+    if (this.engine.getPhase() !== 'HAND_COMPLETE') return { success: false, reason: 'The current hand has not completed.' };
     const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0);
     if (activeWithChips.length < 2) {
       return {
@@ -736,10 +778,16 @@ export class Room {
       };
     }
 
+    this.clearNextHandTimer();
     this.nextHandReadyPlayers.clear();
+    this.handParticipants = [...this.players.values()].filter(player => !player.isBot && (this.engine.getPlayer(player.id)?.chips ?? 0) > 0).map(player => player.id);
     this.engine.startHand();
-    this.startTurnTimer();
-    this.scheduleBotTurnIfNeeded();
+    this.actionRevision++;
+    if (this.engine.getPhase() === 'HAND_COMPLETE') this.onHandFinished();
+    else {
+      this.startTurnTimer();
+      this.scheduleBotTurnIfNeeded();
+    }
     return { success: true };
   }
 
@@ -767,7 +815,7 @@ export class Room {
       const internal = this.engine.getPlayer(entry.playerId);
       if (internal && entry.status !== 'LEFT') {
         const currentChips = internal.chips;
-        const netProfitLoss = currentChips - entry.totalInvested;
+        const netProfitLoss = currentChips + (entry.priorCashOuts ?? 0) - entry.totalInvested;
         return {
           ...entry,
           currentChips,
@@ -782,11 +830,10 @@ export class Room {
     const totalChipsInPlay = ledgerEntries
       .filter((e) => e.status !== 'LEFT')
       .reduce((sum, e) => sum + e.currentChips, 0);
-    const totalCashOuts = ledgerEntries
-      .filter((e) => e.status === 'LEFT')
-      .reduce((sum, e) => sum + e.currentChips, 0);
+    const totalCashOuts = ledgerEntries.reduce((sum, entry) =>
+      sum + (entry.priorCashOuts ?? 0) + (entry.status === 'LEFT' ? entry.currentChips : 0), 0);
 
-    const currentPot = this.engine.getPot();
+    const currentPot = this.engine.isHandInProgress() ? this.engine.getPot() : 0;
 
     const ledgerSummary: RoomLedgerSummary = {
       totalBuyIns,
@@ -817,6 +864,7 @@ export class Room {
       this.engine.isHandInProgress() && this.engine.getActivePlayerId()
         ? this.turnExpiresAt
         : null;
+    state.actionRevision = this.actionRevision;
     state.turnDuration = this.config.turnTimerSeconds || 30;
     return state;
   }

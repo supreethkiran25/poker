@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { HandResult, PlayerPublicState } from '@poker/shared';
-import { formatRupee } from '@poker/shared';
+import { formatChips } from '@poker/shared';
 import confetti from 'canvas-confetti';
 import { CardView } from './CardView.js';
 import {
@@ -124,7 +124,7 @@ export const ShowdownBanner: React.FC<ShowdownBannerProps> = ({
                   {isMeWinner ? 'YOU WON!' : `${winnerPlayer?.name || 'Player'} WINS`}
                 </span>
                 <span className="font-mono text-white font-black">
-                  {formatRupee(primaryWinner?.amount || 0)}
+                  {formatChips(primaryWinner?.amount || 0)}
                 </span>
               </div>
               <div className="text-[10px] text-zinc-400 font-mono truncate">
@@ -314,7 +314,7 @@ export const ShowdownBanner: React.FC<ShowdownBannerProps> = ({
 
                   {/* Big Pot Won Amount */}
                   <h2 className="text-3xl sm:text-4xl font-black text-amber-300 font-mono tracking-tight my-1 drop-shadow-md z-10">
-                    +{formatRupee(winner.amount)}
+                    +{formatChips(winner.amount)}
                   </h2>
 
                   {/* Detail on How They Won */}
@@ -412,7 +412,7 @@ export const ShowdownBanner: React.FC<ShowdownBannerProps> = ({
                   {/* New Chip Stack */}
                   <div className="mt-3 px-3.5 py-1 bg-zinc-950 rounded-full border border-zinc-800 text-zinc-300 font-mono text-xs flex items-center gap-2 z-10">
                     <span className="text-zinc-500 text-[10px] uppercase">New Chip Stack:</span>
-                    <span className="font-bold text-amber-300">{formatRupee(newStack)}</span>
+                    <span className="font-bold text-amber-300">{formatChips(newStack)}</span>
                   </div>
                 </div>
               );
@@ -584,7 +584,7 @@ export const ShowdownBanner: React.FC<ShowdownBannerProps> = ({
                       >
                         <span>{pIdx === 0 ? 'Main Pot' : `Side Pot ${pIdx}`}</span>
                         <div className="flex items-center gap-2 font-bold">
-                          <span className="text-amber-300">{formatRupee(pot.amount)}</span>
+                          <span className="text-amber-300">{formatChips(pot.amount)}</span>
                           <span className="text-[10px] text-zinc-400">({potWinners})</span>
                         </div>
                       </div>

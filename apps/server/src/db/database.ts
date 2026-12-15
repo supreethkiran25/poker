@@ -1,36 +1,68 @@
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { CONFIG } from '../config.js';
-import type { RoomConfig, HandResult, Card } from '@poker/shared';
+import { openPostgres, type Storage } from './postgres.js';
+import type { HandResult, Card } from '@poker/shared';
 
-let db: DatabaseSync | null = null;
+let db: Storage | null = null;
+export const usesPostgres = Boolean(process.env.DATABASE_URL);
 
-export function getDatabase(): DatabaseSync {
+export function getDatabase(): Storage {
   if (!db) {
-    const dbPath = path.resolve(CONFIG.SQLITE_PATH);
-    const dir = path.dirname(dbPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    db = new DatabaseSync(dbPath);
-    initDatabase(db);
+    const database = usesPostgres ? openPostgres(process.env.DATABASE_URL!) : openSqlite();
+    initDatabase(database);
+    db = database;
   }
   return db;
 }
 
-function initDatabase(database: DatabaseSync): void {
+function openSqlite(): DatabaseSync {
+  const file = path.resolve(CONFIG.SQLITE_PATH);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const database = new DatabaseSync(file);
+  database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+  return database;
+}
+
+function initDatabase(database: Storage): void {
+  const autoId = usesPostgres ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY';
   database.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
+
+    CREATE TABLE IF NOT EXISTS wallets (
+      player_id TEXT PRIMARY KEY,
+      chips BIGINT NOT NULL CHECK (chips >= 0)
+    );
+    CREATE TABLE IF NOT EXISTS wallet_seats (
+      player_id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL,
+      checkpoint BIGINT NOT NULL CHECK (checkpoint >= 0)
+    );
+    CREATE TABLE IF NOT EXISTS wallet_activity (
+      id ${autoId},
+      player_id TEXT NOT NULL,
+      delta BIGINT NOT NULL,
+      reason TEXT NOT NULL,
+      created_at BIGINT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS wallet_activity_player ON wallet_activity(player_id, id);
+    CREATE TABLE IF NOT EXISTS hand_participants (
+      hand_id TEXT NOT NULL,
+      player_id TEXT NOT NULL,
+      room_code TEXT NOT NULL,
+      practice INTEGER NOT NULL,
+      PRIMARY KEY (hand_id, player_id)
+    );
+    CREATE INDEX IF NOT EXISTS hand_participants_player ON hand_participants(player_id);
 
     CREATE TABLE IF NOT EXISTS sessions (
       session_token TEXT PRIMARY KEY,
       player_id TEXT NOT NULL,
       display_name TEXT NOT NULL,
       avatar TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      last_active_at INTEGER NOT NULL
+      created_at BIGINT NOT NULL,
+      last_active_at BIGINT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS rooms (
@@ -39,8 +71,8 @@ function initDatabase(database: DatabaseSync): void {
       host_player_id TEXT NOT NULL,
       config TEXT NOT NULL,
       status TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      created_at BIGINT NOT NULL,
+      updated_at BIGINT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS hands (
@@ -52,7 +84,7 @@ function initDatabase(database: DatabaseSync): void {
       total_pot INTEGER NOT NULL,
       winners TEXT NOT NULL,
       showdown_hands TEXT DEFAULT '[]',
-      created_at INTEGER NOT NULL
+      created_at BIGINT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS player_stats (
@@ -64,6 +96,14 @@ function initDatabase(database: DatabaseSync): void {
       total_chips_won INTEGER NOT NULL DEFAULT 0
     );
   `);
+  if (usesPostgres) {
+    database.exec("ALTER TABLE hands ADD COLUMN IF NOT EXISTS showdown_hands TEXT DEFAULT '[]'");
+    return;
+  }
+  const columns = database.prepare('PRAGMA table_info(hands)').all();
+  if (!columns.some((column) => column.name === 'showdown_hands')) {
+    database.exec("ALTER TABLE hands ADD COLUMN showdown_hands TEXT DEFAULT '[]'");
+  }
 }
 
 export interface PlayerSessionRecord {
@@ -73,6 +113,10 @@ export interface PlayerSessionRecord {
   avatar: string;
   created_at: number;
   last_active_at: number;
+}
+
+function tokenDigest(token: string): string {
+  return `sha256:${createHash('sha256').update(token).digest('hex')}`;
 }
 
 export function saveSession(
@@ -91,7 +135,7 @@ export function saveSession(
       avatar = excluded.avatar,
       last_active_at = excluded.last_active_at
   `);
-  stmt.run(sessionToken, playerId, displayName, avatar, now, now);
+  stmt.run(tokenDigest(sessionToken), playerId, displayName, avatar, now, now);
   return {
     session_token: sessionToken,
     player_id: playerId,
@@ -105,15 +149,14 @@ export function saveSession(
 export function getSession(sessionToken: string): PlayerSessionRecord | null {
   const database = getDatabase();
   const stmt = database.prepare(`SELECT * FROM sessions WHERE session_token = ?`);
-  const row = stmt.get(sessionToken) as PlayerSessionRecord | undefined;
-  return row || null;
-}
-
-export function getSessionByPlayerId(playerId: string): PlayerSessionRecord | null {
-  const database = getDatabase();
-  const stmt = database.prepare(`SELECT * FROM sessions WHERE player_id = ? ORDER BY last_active_at DESC LIMIT 1`);
-  const row = stmt.get(playerId) as PlayerSessionRecord | undefined;
-  return row || null;
+  const digest = tokenDigest(sessionToken);
+  const existing = stmt.get(digest) as unknown as PlayerSessionRecord | undefined;
+  if (existing) return existing;
+  if (sessionToken.startsWith('sha256:')) return null;
+  const legacy = stmt.get(sessionToken) as unknown as PlayerSessionRecord | undefined;
+  if (!legacy) return null;
+  database.prepare('UPDATE sessions SET session_token = ? WHERE session_token = ?').run(digest, sessionToken);
+  return { ...legacy, session_token: digest };
 }
 
 export function recordHandHistory(
@@ -127,14 +170,10 @@ export function recordHandHistory(
   showdownHands: HandResult['showdownHands'] = []
 ): void {
   const database = getDatabase();
-  try {
-    database.exec(`ALTER TABLE hands ADD COLUMN showdown_hands TEXT DEFAULT '[]';`);
-  } catch {
-    // Column already exists
-  }
   const stmt = database.prepare(`
     INSERT INTO hands (id, room_id, hand_number, dealer_seat, community_cards, total_pot, winners, showdown_hands, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO NOTHING
   `);
   stmt.run(
     handId,
@@ -161,4 +200,29 @@ export function getRecentHands(roomId: string, limit: number = 10): any[] {
     winners: JSON.parse(r.winners),
     showdown_hands: r.showdown_hands ? JSON.parse(r.showdown_hands) : [],
   }));
+}
+
+export function recordHandParticipants(handId: string, playerIds: string[], roomCode: string, practice: boolean): void {
+  const insert = getDatabase().prepare(
+    'INSERT OR IGNORE INTO hand_participants (hand_id, player_id, room_code, practice) VALUES (?, ?, ?, ?)',
+  );
+  for (const playerId of playerIds) insert.run(handId, playerId, roomCode, Number(practice));
+}
+
+export function getPlayerHands(playerId: string) {
+  return getDatabase().prepare(`
+    SELECT h.id, h.room_id, h.hand_number, h.total_pot, h.created_at, p.room_code, p.practice
+    FROM hand_participants p JOIN hands h ON p.hand_id = h.id
+    WHERE p.player_id = ? ORDER BY h.created_at DESC LIMIT 20
+  `).all(playerId);
+}
+
+export function getPlayerSessions(playerId: string) {
+  return getDatabase().prepare(`
+    SELECT h.room_id, p.room_code, p.practice, COUNT(*) AS hands, MAX(h.created_at) AS last_hand
+    FROM hand_participants p JOIN hands h ON p.hand_id = h.id
+    WHERE p.player_id = ?
+    GROUP BY h.room_id, p.room_code, p.practice
+    ORDER BY last_hand DESC LIMIT 10
+  `).all(playerId);
 }

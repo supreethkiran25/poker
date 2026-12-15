@@ -8,6 +8,7 @@ export interface BettingPlayerState {
   hasFolded: boolean;
   isAllIn: boolean;
   hasActedInRound: boolean;
+  canRaise?: boolean;
 }
 
 export interface BettingRoundState {
@@ -58,7 +59,7 @@ export function getLegalActions(
     // A player can only raise if they have enough chips to raise to at least minRaise,
     // OR if their remaining chips put them all-in for more than the current bet.
     const playerTotalPotential = player.currentBet + player.chips;
-    if (playerTotalPotential > tableBet) {
+    if (player.canRaise !== false && playerTotalPotential > tableBet) {
       const actualMinRaise = Math.min(playerTotalPotential, minRaise);
       actions.push({
         type: 'raise',
@@ -68,8 +69,8 @@ export function getLegalActions(
     }
   }
 
-  // All-in is always available
-  if (player.chips > 0) {
+  // Players who cannot raise may still call all-in.
+  if (player.canRaise !== false || player.currentBet + player.chips <= tableBet) {
     actions.push({
       type: 'all-in',
       minAmount: player.currentBet + player.chips,
@@ -113,7 +114,7 @@ export function validateAction(
 
     case 'bet': {
       const amount = action.amount;
-      if (amount === undefined || amount < (found.minAmount ?? bigBlind)) {
+      if (amount === undefined || !Number.isSafeInteger(amount) || amount < (found.minAmount ?? bigBlind)) {
         return { valid: false, error: `Bet amount must be at least ${found.minAmount}` };
       }
       if (amount > player.chips) {
@@ -124,7 +125,7 @@ export function validateAction(
 
     case 'raise': {
       const targetTotal = action.amount;
-      if (targetTotal === undefined) {
+      if (targetTotal === undefined || !Number.isSafeInteger(targetTotal)) {
         return { valid: false, error: 'Raise target amount is required' };
       }
       const playerTotalPotential = player.currentBet + player.chips;

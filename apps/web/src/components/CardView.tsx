@@ -101,34 +101,15 @@ export const CardView: React.FC<CardViewProps> = ({
   const visibleCard = card && !('hidden' in card) ? card : null;
   const rankStr = visibleCard ? getRankStr(visibleCard.rank) : '';
   const suitStr = visibleCard ? visibleCard.suit.toLowerCase() : '';
-  const imageSrc = isFaceDown || !visibleCard ? '/cards/back.png' : `/cards/${rankStr}${suitStr}.png`;
-  const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md;
-
-  return (
-    <div
-      className={`relative inline-flex items-center justify-center shrink-0 select-none transition-all duration-200 ${sizeClass} ${
-        isHighlighted
-          ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-zinc-950 shadow-xl shadow-amber-500/40 -translate-y-1 scale-105 z-20'
-          : 'shadow-md shadow-black/60'
-      } ${isDimmed ? 'opacity-35 grayscale filter' : ''} ${
-        isInteractive ? 'cursor-pointer hover:scale-105 hover:-translate-y-1.5 active:scale-95' : ''
-      }`}
-      style={{
-        transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined,
-        animationDelay: dealDelayMs ? `${dealDelayMs}ms` : undefined,
-      }}
-      title={card ? `${rankStr} of ${suitStr.toUpperCase()}` : 'Face Down Card'}
-    >
-      <img
-        src={imageSrc}
-        alt={card ? `${rankStr}${suitStr}` : 'Card Back'}
-        className="w-full h-full object-fill rounded-[inherit] select-none pointer-events-none drop-shadow-sm"
-        style={{
-          imageRendering: 'auto',
-        }}
-        loading="eager"
-        decoding="async"
-      />
-    </div>
-  );
+  const suitName: Record<string, string> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+  const rankName: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack' };
+  const label = visibleCard ? `${rankName[rankStr] ?? rankStr} of ${suitName[suitStr]}` : 'Face-down card';
+  return <div
+    role="img" aria-label={label}
+    className={`play-card ${SIZE_CLASSES[size]} ${isFaceDown ? 'play-card-back' : ''} ${isInteractive ? 'play-card-hover' : ''}`}
+    data-suit={suitStr} data-highlighted={isHighlighted} data-dimmed={isDimmed}
+    style={{ transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined, animationDelay: `${dealDelayMs}ms` }}
+  >
+    {visibleCard ? <><span>{rankStr}</span><SuitIcon suit={suitStr} size={22}/></> : <span aria-hidden="true">♠</span>}
+  </div>;
 };

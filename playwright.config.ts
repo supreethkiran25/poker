@@ -1,0 +1,29 @@
+import { defineConfig } from '@playwright/test';
+
+const sizes = [[320,568], [360,800], [390,844], [430,932], [768,1024], [1280,800], [1440,900], [844,390]];
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  timeout: 45000,
+  workers: 2,
+  reporter: 'list',
+  use: { baseURL: 'http://127.0.0.1:4411', trace: 'retain-on-failure' },
+  projects: [
+    ...sizes.map(([width, height]) => ({
+      name: `chromium-${width}x${height}`,
+      testMatch: '**/layout.spec.ts',
+      use: { browserName: 'chromium' as const, viewport: { width, height } },
+    })),
+    ...(['chromium','firefox','webkit'] as const).map(browserName => ({
+      name: browserName,
+      testMatch: '**/multiplayer.spec.ts',
+      use: { browserName, viewport: {width: 390, height: 844} },
+    })),
+  ],
+  webServer: {
+    command: 'node tests/e2e/start-server.mjs',
+    url: 'http://127.0.0.1:4411/health',
+    reuseExistingServer: false,
+    timeout: 15000,
+  },
+});

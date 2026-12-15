@@ -4,7 +4,7 @@ import {
   type BotPersonality,
   type BotDifficulty,
   type RoomPublicState,
-  formatRupee,
+  formatChips,
 } from '@poker/shared';
 import {
   X,
@@ -117,7 +117,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
       <div className="absolute inset-0" onClick={onClose} />
 
       {/* Modal Card */}
-      <div className="relative w-full max-w-3xl bg-[#090d16] border border-zinc-800/90 rounded-3xl p-5 sm:p-6 shadow-2xl z-10 animate-scale-up text-zinc-100 max-h-[92dvh] flex flex-col">
+      <div className="relative w-full max-w-3xl bg-[#090d16] border border-zinc-800/90 rounded-3xl p-5 sm:p-6 shadow-2xl z-10 animate-scale-up text-zinc-100 max-h-[92dvh] overflow-y-auto flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-zinc-800/80 shrink-0">
           <div className="flex items-center gap-3">
@@ -257,7 +257,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                       </div>
                       <div className="text-[10px] text-zinc-400 font-mono flex items-center gap-1">
                         <span className={`w-1.5 h-1.5 rounded-full ${diff.dot}`} />
-                        <span className="text-amber-300/80">{formatRupee(bot.chips)}</span>
+                        <span className="text-amber-300/80">{formatChips(bot.chips)}</span>
                       </div>
                     </div>
 
@@ -343,7 +343,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
         </div>
 
         {/* ── Bot Profiles Grid ── */}
-        <div className="flex-1 overflow-y-auto pr-1 space-y-3">
+        <div className="flex-1 min-h-[110px] overflow-y-auto pr-1 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {filteredProfiles.map((profile) => {
               const badge = getBadgeStyle(profile.personality);

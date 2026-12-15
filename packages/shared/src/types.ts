@@ -35,6 +35,7 @@ export interface LegalAction {
 export type RoomStatus = 'LOBBY' | 'PLAYING' | 'PAUSED' | 'ENDED';
 
 export interface RoomConfig {
+  tableName?: string;
   maxPlayers: number;
   startingChips: number;
   smallBlind: number;
@@ -401,6 +402,7 @@ export interface HandResult {
 }
 
 export interface GamePublicState {
+  actionRevision?: number;
   phase: GamePhase;
   communityCards: Card[];
   pot: number;
@@ -435,6 +437,7 @@ export interface PlayerLedgerEntry {
   status: PlayerLedgerStatus;
   joinedAt: number;
   leftAt?: number;
+  priorCashOuts?: number;
   handsPlayed: number;
   handsWon: number;
 }

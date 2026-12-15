@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Coins, Shield, ArrowRight, ArrowLeft, X, LogOut, Plus, RotateCcw, Check } from 'lucide-react';
-import { formatRupee, VIRTUAL_CURRENCY_DISCLAIMER } from '@poker/shared';
+import { formatChips, VIRTUAL_CURRENCY_DISCLAIMER } from '@poker/shared';
 import { soundManager } from '../audio/sound-manager.js';
 import { useAccountWallet } from '../utils/accountWallet.js';
 import { GoldCoin3D } from './CasinoChip3D.js';
 
 interface RebuyModalProps {
   startingChips: number;
+  practice?: boolean;
   onRebuy: (amount: number) => void;
   onLeave: () => void;
   isOpen: boolean;
@@ -15,6 +16,7 @@ interface RebuyModalProps {
 
 export const RebuyModal: React.FC<RebuyModalProps> = ({
   startingChips,
+  practice = false,
   onRebuy,
   onLeave,
   isOpen,
@@ -68,7 +70,7 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
     setInputValue('1000');
   };
 
-  const isValidAmount = amount >= 100 && amount <= 50000000 && amount <= walletCoins;
+  const isValidAmount = amount >= 100 && amount <= 50000000 && (practice || amount <= walletCoins);
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -130,24 +132,24 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
         <div className="my-2 p-2.5 rounded-xl bg-zinc-950/90 border border-amber-500/30 flex items-center justify-between text-left">
           <div className="flex items-center gap-2">
             <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-[11px] font-mono text-zinc-400">Account Wallet:</span>
+            <span className="text-[11px] font-mono text-zinc-400">{practice ? 'Practice stack' : 'Available credits'}</span>
           </div>
           <span className="font-mono font-bold text-xs text-amber-300">
-            {formatRupee(walletCoins)}
+            {practice ? 'Free' : formatChips(walletCoins)}
           </span>
         </div>
 
-        {/* ── Strict Zero Balance Reload Callout (Only appears when balance is ₹0) ── */}
-        {walletCoins <= 0 && (
+        {/* ── Strict Zero Balance Reload Callout (Only appears when balance is ◈0) ── */}
+        {!practice && walletCoins <= 0 && (
           <div className="my-2.5 p-3 rounded-2xl bg-gradient-to-r from-amber-950/80 via-zinc-950/90 to-amber-950/80 border border-amber-500/80 shadow-lg text-left animate-pulse">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs font-black text-amber-300 uppercase tracking-wider font-mono">
                 Out of Wallet Coins!
               </span>
-              <span className="text-[10px] font-mono font-bold text-rose-400">₹0 remaining</span>
+              <span className="text-[10px] font-mono font-bold text-rose-400">◈0 remaining</span>
             </div>
             <p className="text-[11px] text-zinc-300 leading-relaxed mb-2.5">
-              Your account balance is empty. Claim a fresh reload of ₹1,00,000 free coins to continue playing!
+              Your account balance is empty. Claim a fresh reload of ◈1,00,000 free coins to continue playing!
             </p>
             <button
               type="button"
@@ -159,7 +161,7 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
               className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-zinc-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5 active:scale-95 transition"
             >
               <RotateCcw className="w-3.5 h-3.5 text-zinc-950" />
-              <span>Reload ₹1,00,000 Free Coins</span>
+              <span>Reload ◈1,00,000 Free Coins</span>
             </button>
           </div>
         )}
@@ -186,7 +188,7 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
                   }`}
                 >
                   {isSelected && <Check className="w-3 h-3 text-amber-400 shrink-0" />}
-                  <span>{formatRupee(amt)}</span>
+                  <span>{formatChips(amt)}</span>
                 </button>
               );
             })}
@@ -203,14 +205,14 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
               className="text-amber-400 hover:text-amber-300 flex items-center gap-1 transition lowercase"
             >
               <RotateCcw className="w-2.5 h-2.5" />
-              <span>reset to ₹1,000</span>
+              <span>reset to ◈1,000</span>
             </button>
           </div>
 
           {/* Number Input with Rupee symbol */}
           <div className="relative flex items-center">
             <span className="absolute left-3.5 text-base font-bold text-amber-400 pointer-events-none font-serif">
-              ₹
+              ◈
             </span>
             <input
               type="text"
@@ -240,8 +242,8 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
           {!isValidAmount && (
             <div className="text-[10px] font-mono text-rose-400 mt-1.5">
               {amount > walletCoins
-                ? `Insufficient coins in wallet (${formatRupee(walletCoins)} available). Reload above!`
-                : 'Please enter an amount between ₹100 and ₹5,00,00,000.'}
+                ? `Insufficient coins in wallet (${practice ? 'Free' : formatChips(walletCoins)} available). Reload above!`
+                : 'Please enter an amount between ◈100 and ◈5,00,00,000.'}
             </div>
           )}
 
@@ -254,7 +256,7 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
           onClick={() => handleSubmit()}
           className="w-full mt-2 py-3.5 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-zinc-950 font-black text-xs uppercase tracking-wider rounded-2xl shadow-xl shadow-amber-500/20 transition-all duration-200 active:scale-95 flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed group"
         >
-          <span>Rebuy & Add {isValidAmount ? formatRupee(amount) : ''} to Seat</span>
+          <span>Rebuy & Add {isValidAmount ? formatChips(amount) : ''} to Seat</span>
           <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
         </button>
 

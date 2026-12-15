@@ -11,7 +11,14 @@ import type {
   BotDifficulty,
 } from '@poker/shared';
 import { soundManager } from '../audio/sound-manager.js';
-import { setAccountCoins, getDeviceId } from '../utils/accountWallet.js';
+import { configureWalletReload, receiveWalletBalance } from '../utils/accountWallet.js';
+
+export type ConnectionState = 'connecting' | 'restoring' | 'connected' | 'reconnecting' | 'disconnected' | 'expired';
+export interface Activity {
+  sessions: { room_id: string; room_code: string; practice: number; hands: number; last_hand: number }[];
+  hands: { id: string; room_code: string; hand_number: number; total_pot: number; created_at: number; practice: number }[];
+  credits: { id: number; delta: number; reason: string; created_at: number }[];
+}
 
 export interface FloatingReaction extends ReactionItem {
   key: string;
@@ -34,15 +41,13 @@ export function useSocket() {
   const [errorNotification, setErrorNotification] = useState<string | null>(null);
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
-  const [playerId, setPlayerId] = useState<string>(() => {
-    const stored = typeof window !== 'undefined' ? localStorage.getItem('poker_player_id') : null;
-    if (stored) return stored;
-    const devId = getDeviceId();
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('poker_player_id', devId);
-    }
-    return devId;
-  });
+  const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [practice, setPractice] = useState(false);
+  const [actionPending, setActionPending] = useState(false);
+  const actionPendingRef = useRef(false);
+  const readyRef = useRef(false);
+  const resumeToken = useRef<string | undefined>(undefined);
   const [sessionToken, setSessionToken] = useState<string>(() => localStorage.getItem('poker_session_token') || '');
   const [playerName, setPlayerName] = useState<string>(() => localStorage.getItem('poker_player_name') || 'Player');
   const [avatar, setAvatar] = useState<string>(() => localStorage.getItem('poker_avatar') || 'avatar-1');
@@ -52,48 +57,11 @@ export function useSocket() {
   const roomStateRef = useRef<RoomPublicState | null>(null);
   const prevGameStateRef = useRef<GamePublicState | null>(null);
 
-  // ── Active Tab Keep-Alive for Render (Prevents Free-Tier Sleep while tab/link is open) ──
-  useEffect(() => {
-    const serverUrl = import.meta.env.VITE_SERVER_URL || window.location.origin;
-
-    const pingServer = () => {
-      // Send a lightweight GET request so Render registers active HTTP traffic
-      fetch(`${serverUrl}/health?keepalive=${Date.now()}`, {
-        method: 'GET',
-        cache: 'no-store',
-        mode: 'cors',
-      }).catch(() => {
-        // Silently ignore temporary ping network blips
-      });
-    };
-
-    // Ping immediately when this tab mounts
-    pingServer();
-
-    // Ping every 2.5 minutes (150s). Render free tier sleeps after 15 min of no HTTP traffic.
-    // As long as this browser tab is open, Render will NEVER sleep.
-    const intervalId = setInterval(pingServer, 150000);
-
-    // Also ping immediately whenever user switches back to this browser tab
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        pingServer();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    // When the tab/link is closed, the interval is destroyed and pings stop.
-    // 15 minutes after all tabs are closed, Render can safely sleep.
-    return () => {
-      clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
   useEffect(() => {
     const serverUrl = import.meta.env.VITE_SERVER_URL || window.location.origin;
     const socket = io(serverUrl, {
       transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
@@ -101,83 +69,123 @@ export function useSocket() {
     });
     socketRef.current = socket;
 
-    socket.on('connect', () => {
+    let authTimer: ReturnType<typeof setTimeout> | undefined;
+    let errorTimer: ReturnType<typeof setTimeout> | undefined;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    function later(callback: () => void, delay: number) {
+      const timer = setTimeout(() => { timers.delete(timer); callback(); }, delay);
+      timers.add(timer);
+      return timer;
+    }
+    function report(message: string) {
+      clearTimeout(errorTimer);
+      setErrorNotification(message);
+      errorTimer = later(() => setErrorNotification(null), 6000);
+    }
+    function ready() {
+      clearTimeout(authTimer);
+      readyRef.current = true;
+      setConnection('connected');
       setIsConnected(true);
-      // Handshake with stored token + active room code if currently at a table
-      const token = localStorage.getItem('poker_session_token');
-      const storedPlayerId = localStorage.getItem('poker_player_id');
-      const name = localStorage.getItem('poker_player_name');
-      const av = localStorage.getItem('poker_avatar');
-      const currentRoom =
-        roomStateRef.current?.code ||
-        window.location.pathname.match(/^\/room\/([A-Za-z0-9]+)/)?.[1]?.toUpperCase() ||
-        localStorage.getItem('poker_active_room_code')?.toUpperCase();
-
+    }
+    function authenticate() {
+      readyRef.current = false;
+      setConnection('restoring');
       socket.emit('auth:handshake', {
-        sessionToken: token,
-        playerId: storedPlayerId || undefined,
-        name,
-        avatar: av,
-        roomCode: currentRoom,
+        sessionToken: (resumeToken.current ?? localStorage.getItem('poker_session_token')) || null,
       });
-    });
+      clearTimeout(authTimer);
+      authTimer = setTimeout(() => {
+        setConnection('disconnected');
+        report('Could not restore your session. Reconnect to try again.');
+      }, 10000);
+    }
+    function clearRoom() {
+      roomStateRef.current = null;
+      prevGameStateRef.current = null;
+      prevIsTurnRef.current = false;
+      setRoomState(null);
+      setGameState(null);
+      setChatMessages([]);
+      setFloatingReactions([]);
+      setTableAlerts([]);
+      setPractice(false);
+      localStorage.removeItem('poker_active_room_code');
+    }
 
-    socket.on('disconnect', () => {
+    socket.on('connect', authenticate);
+    socket.on('connect_error', () => setConnection('reconnecting'));
+    socket.on('disconnect', (reason) => {
+      readyRef.current = false;
+      clearTimeout(authTimer);
       setIsConnected(false);
+      setActionPending(false);
+      actionPendingRef.current = false;
+      setConnection(reason === 'io server disconnect' ? 'disconnected' : 'reconnecting');
     });
+    socket.on('session:replaced', () => report('Your seat is open in another tab.'));
+    configureWalletReload(() => {
+      if (socket.connected && readyRef.current) socket.emit('wallet:reload');
+    });
+    socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
+    socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string }) => {
       setPlayerId(data.playerId);
       setSessionToken(data.sessionToken);
       setPlayerName(data.name);
       setAvatar(data.avatar);
+      resumeToken.current = data.sessionToken;
       localStorage.setItem('poker_player_id', data.playerId);
       localStorage.setItem('poker_session_token', data.sessionToken);
       localStorage.setItem('poker_player_name', data.name);
       localStorage.setItem('poker_avatar', data.avatar);
-
-      // If user is at a /room/:code URL or has an active table stored, re-join if not already restored
-      const currentRoom =
-        roomStateRef.current?.code ||
-        window.location.pathname.match(/^\/room\/([A-Za-z0-9]+)/)?.[1]?.toUpperCase() ||
-        localStorage.getItem('poker_active_room_code')?.toUpperCase();
-      if (currentRoom && !roomStateRef.current) {
-        socket.emit('room:join', {
-          roomCode: currentRoom,
-          playerName: data.name,
-          avatar: data.avatar,
-          sessionToken: data.sessionToken,
-          playerId: data.playerId,
-        });
+      if (!data.activeRoomCode) {
+        if (roomStateRef.current) {
+          clearRoom();
+          report('Your previous table is no longer available.');
+        }
+        ready();
       }
     });
 
-    socket.on('room:created', (data: { roomCode: string; roomState: RoomPublicState; gameState: GamePublicState }) => {
+    const acceptRoom = (data: { roomCode: string; roomState: RoomPublicState; gameState: GamePublicState; chatMessages?: ChatMessage[]; practice?: boolean }) => {
+      if (roomStateRef.current?.code !== data.roomCode) {
+        setFloatingReactions([]);
+        setTableAlerts([]);
+      }
+      setChatMessages(data.chatMessages ?? []);
+      setPractice(Boolean(data.practice));
       setRoomState(data.roomState);
       roomStateRef.current = data.roomState;
+      prevGameStateRef.current = data.gameState;
       setGameState(data.gameState);
       localStorage.setItem('poker_active_room_code', data.roomCode);
-      window.history.pushState({}, '', `/room/${data.roomCode}`);
+      const path = `/room/${data.roomCode}`;
+      const currentPath = window.location.pathname;
+      if (currentPath !== path) {
+        if (/^\/room\/\d{5}\/?$/.test(currentPath)) sessionStorage.setItem('pokercircle_pending_invite', currentPath);
+        window.history.pushState({}, '', path);
+      }
+      ready();
+    };
+    socket.on('room:created', acceptRoom);
+    socket.on('room:joined', acceptRoom);
+    socket.on('room:left', () => {
+      clearRoom();
+      const pendingInvite = sessionStorage.getItem('pokercircle_pending_invite');
+      sessionStorage.removeItem('pokercircle_pending_invite');
+      window.history.replaceState({}, '', pendingInvite || '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
     });
-
-    socket.on('room:joined', (data: { roomCode: string; roomState: RoomPublicState; gameState: GamePublicState; sessionToken: string; playerId: string }) => {
-      setRoomState(data.roomState);
-      roomStateRef.current = data.roomState;
-      setGameState(data.gameState);
-      setSessionToken(data.sessionToken);
-      setPlayerId(data.playerId);
-      localStorage.setItem('poker_session_token', data.sessionToken);
-      localStorage.setItem('poker_player_id', data.playerId);
-      localStorage.setItem('poker_active_room_code', data.roomCode);
-      window.history.pushState({}, '', `/room/${data.roomCode}`);
-    });
-
     socket.on('room:state', (state: RoomPublicState) => {
+      if (roomStateRef.current?.code !== state.code) return;
       setRoomState(state);
       roomStateRef.current = state;
     });
 
     socket.on('game:state', (state: GamePublicState) => {
+      if (!roomStateRef.current) return;
       const prevState = prevGameStateRef.current;
       prevGameStateRef.current = state;
       setGameState(state);
@@ -234,13 +242,13 @@ export function useSocket() {
     });
 
     socket.on('chat:message', (msg: ChatMessage) => {
-      setChatMessages((prev) => [...prev.slice(-49), msg]);
+      setChatMessages((prev) => prev.some(item => item.id === msg.id) ? prev : [...prev.slice(-99), msg]);
     });
 
     socket.on('reaction:received', (reaction: ReactionItem) => {
       const key = `${reaction.id}-${Date.now()}`;
       setFloatingReactions((prev) => [...prev, { ...reaction, key }]);
-      setTimeout(() => {
+      later(() => {
         setFloatingReactions((prev) => prev.filter((r) => r.key !== key));
       }, 2500);
     });
@@ -248,29 +256,66 @@ export function useSocket() {
     socket.on('table:alert', (alert: { id: string; type: any; message: string }) => {
       const item: TableAlert = { ...alert, timestamp: Date.now() };
       setTableAlerts((prev) => [...prev.slice(-3), item]);
-      setTimeout(() => {
+      later(() => {
         setTableAlerts((prev) => prev.filter((a) => a.id !== alert.id));
       }, 5000);
     });
 
     socket.on('error:notification', (err: { code: string; message: string }) => {
-      if (err.code === 'ROOM_NOT_FOUND') {
-        localStorage.removeItem('poker_active_room_code');
-        if (window.location.pathname.startsWith('/room/')) {
-          window.history.pushState({}, '', '/');
-        }
+      if (err.code === 'SESSION_EXPIRED') {
+        clearTimeout(authTimer);
+        setConnection('expired');
       }
-      setErrorNotification(err.message);
-      setTimeout(() => setErrorNotification(null), 4000);
+      report(err.message);
     });
 
     return () => {
+      clearTimeout(authTimer);
+      for (const timer of timers) clearTimeout(timer);
+      configureWalletReload(undefined);
+      socket.removeAllListeners();
       socket.disconnect();
+      socketRef.current = null;
+      readyRef.current = false;
     };
   }, []);
 
+  const reconnect = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+    socket.disconnect();
+    setConnection('connecting');
+    socket.connect();
+  }, []);
+
+  const startNewGuest = useCallback(() => {
+    resumeToken.current = '';
+    localStorage.removeItem('poker_session_token');
+    localStorage.removeItem('poker_player_id');
+    const socket = socketRef.current;
+    if (socket?.connected) socket.emit('auth:handshake', {});
+    else reconnect();
+  }, [reconnect]);
+
+  const updateProfile = useCallback(async (name: string, avatar: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !readyRef.current) return false;
+    try {
+      const result = await socket.timeout(5000).emitWithAck('profile:update', { name, avatar });
+      return result?.ok === true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const loadActivity = useCallback(async (): Promise<Activity> => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !readyRef.current) throw new Error('Connect to load your activity.');
+    return socket.timeout(5000).emitWithAck('activity:get');
+  }, []);
+
   const rebuyChips = useCallback((amount?: number) => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('player:rebuy', {
       roomCode: roomState.code,
       amount,
@@ -278,7 +323,7 @@ export function useSocket() {
   }, [roomState]);
 
   const readyForNextHand = useCallback((ready: boolean = true) => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('player:ready-next', {
       roomCode: roomState.code,
       ready,
@@ -286,14 +331,14 @@ export function useSocket() {
   }, [roomState]);
 
   const dealNextHand = useCallback(() => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('game:next-hand', {
       roomCode: roomState.code,
     });
   }, [roomState]);
 
   const updateRoomConfig = useCallback((config: Partial<RoomConfig>) => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('room:update-config', {
       roomCode: roomState.code,
       config: { ...roomState.config, ...config },
@@ -302,7 +347,7 @@ export function useSocket() {
 
   const createRoom = useCallback(
     (hostName: string, config?: RoomConfig, selectedAvatar?: string, buyIn?: number) => {
-      if (!socketRef.current) return;
+      if (!socketRef.current?.connected || !readyRef.current) return;
       const av = selectedAvatar || avatar;
       setPlayerName(hostName);
       setAvatar(av);
@@ -321,7 +366,7 @@ export function useSocket() {
 
   const quickPlayBots = useCallback(
     (customName?: string, botCount: number = 4, difficulty: BotDifficulty | 'mixed' = 'mixed', buyIn?: number) => {
-      if (!socketRef.current) return;
+      if (!socketRef.current?.connected || !readyRef.current) return;
       const storedName = localStorage.getItem('poker_player_name');
       const finalName = customName || storedName || playerName || 'Player';
       const av = localStorage.getItem('poker_avatar') || avatar;
@@ -344,21 +389,12 @@ export function useSocket() {
 
   const joinRoom = useCallback(
     (roomCode: string, name: string, selectedAvatar?: string, buyIn?: number) => {
-      if (!socketRef.current) return;
+      if (!socketRef.current?.connected || !readyRef.current) return;
       const av = selectedAvatar || avatar;
-      const token = localStorage.getItem('poker_session_token');
-      const storedPlayerId = localStorage.getItem('poker_player_id');
-      setPlayerName(name);
-      setAvatar(av);
-      localStorage.setItem('poker_player_name', name);
-      localStorage.setItem('poker_avatar', av);
-
       socketRef.current.emit('room:join', {
         roomCode: roomCode.trim().toUpperCase(),
         playerName: name,
         avatar: av,
-        sessionToken: token || undefined,
-        playerId: storedPlayerId || undefined,
         buyIn,
       });
     },
@@ -366,52 +402,54 @@ export function useSocket() {
   );
 
   const leaveRoom = useCallback(() => {
-    if (!socketRef.current || !roomState) return;
-    // When player exits table, set credit section to exact chips they had while leaving
-    const mySeat = prevGameStateRef.current?.players?.find((p) => p.id === playerId)
-      ?? roomState.players?.find((p) => p.id === playerId);
-    if (mySeat && typeof mySeat.chips === 'number') {
-      setAccountCoins(mySeat.chips);
+    if (!roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current) {
+      setErrorNotification('Reconnect before leaving so the server can return your chips.');
+      return;
     }
     socketRef.current.emit('room:leave', { roomCode: roomState.code });
-    roomStateRef.current = null;
-    prevGameStateRef.current = null;
-    localStorage.removeItem('poker_active_room_code');
-    setRoomState(null);
-    setGameState(null);
-    window.history.pushState({}, '', '/');
-  }, [roomState, playerId]);
+  }, [roomState]);
 
   const toggleReady = useCallback((ready: boolean) => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('player:ready', { roomCode: roomState.code, ready });
   }, [roomState]);
 
   const startGame = useCallback(() => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('game:start', { roomCode: roomState.code });
   }, [roomState]);
 
   const sendAction = useCallback((type: ActionType, amount?: number) => {
-    if (!socketRef.current || !roomState) return;
-    const actionId = `act-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
-
-    if (type === 'check') soundManager.playCheck();
-    else if (type === 'fold') soundManager.playFold();
-    else if (type === 'all-in') soundManager.playAllInChips();
-    else if (type === 'raise' || type === 'bet') soundManager.playRaiseChips(amount);
-    else soundManager.playCallChips(amount);
-
-    socketRef.current.emit('game:action', {
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
+    const socket = socketRef.current;
+    const state = prevGameStateRef.current;
+    if (actionPendingRef.current || !state?.legalActions.some(action => action.type === type)) return;
+    actionPendingRef.current = true;
+    setActionPending(true);
+    socket.timeout(5000).emit('game:action', {
       roomCode: roomState.code,
-      actionId,
+      actionId: crypto.randomUUID(),
+      revision: state.actionRevision,
       type,
       amount,
+    }, (error: Error | null, result?: { ok: boolean }) => {
+      actionPendingRef.current = false;
+      setActionPending(false);
+      if (error) {
+        setErrorNotification('Action confirmation timed out. Check the current table before trying again.');
+      } else if (result?.ok) {
+        if (type === 'check') soundManager.playCheck();
+        else if (type === 'fold') soundManager.playFold();
+        else if (type === 'all-in') soundManager.playAllInChips();
+        else if (type === 'raise' || type === 'bet') soundManager.playRaiseChips(amount);
+        else soundManager.playCallChips(amount);
+      }
     });
   }, [roomState]);
 
   const sendChat = useCallback((message: string) => {
-    if (!socketRef.current || !roomState || !message.trim()) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState || !message.trim()) return;
     socketRef.current.emit('game:chat', {
       roomCode: roomState.code,
       message: message.trim(),
@@ -419,7 +457,7 @@ export function useSocket() {
   }, [roomState]);
 
   const sendReaction = useCallback((reaction: string) => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('game:reaction', {
       roomCode: roomState.code,
       reaction,
@@ -427,13 +465,13 @@ export function useSocket() {
   }, [roomState]);
 
   const rematch = useCallback(() => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('game:rematch', { roomCode: roomState.code });
   }, [roomState]);
 
   const addBot = useCallback(
     (personality?: BotPersonality, name?: string, difficulty?: BotDifficulty) => {
-      if (!socketRef.current || !roomState) return;
+      if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
       socketRef.current.emit('room:bot-add', {
         roomCode: roomState.code,
         personality,
@@ -446,7 +484,7 @@ export function useSocket() {
 
   const removeBot = useCallback(
     (botPlayerId: string) => {
-      if (!socketRef.current || !roomState) return;
+      if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
       socketRef.current.emit('room:bot-remove', {
         roomCode: roomState.code,
         botPlayerId,
@@ -457,7 +495,7 @@ export function useSocket() {
 
   const fillBots = useCallback(
     (targetCount?: number, difficulty?: BotDifficulty | 'mixed') => {
-      if (!socketRef.current || !roomState) return;
+      if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
       socketRef.current.emit('room:bot-fill', {
         roomCode: roomState.code,
         targetCount,
@@ -468,7 +506,7 @@ export function useSocket() {
   );
 
   const clearBots = useCallback(() => {
-    if (!socketRef.current || !roomState) return;
+    if (!socketRef.current?.connected || !readyRef.current || !roomState) return;
     socketRef.current.emit('room:bot-clear', {
       roomCode: roomState.code,
     });
@@ -476,6 +514,13 @@ export function useSocket() {
 
   return {
     isConnected,
+    connection,
+    practice,
+    actionPending,
+    reconnect,
+    startNewGuest,
+    loadActivity,
+    updateProfile,
     playerId,
     sessionToken,
     playerName,

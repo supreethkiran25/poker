@@ -9,30 +9,16 @@ import { rateLimit } from 'express-rate-limit';
 import { CONFIG } from './config.js';
 import { registerSocketHandlers } from './websocket/socket-handler.js';
 import { roomManager } from './rooms/room-manager.js';
-import { getRecentHands } from './db/database.js';
+import { getDatabase, getRecentHands, getSession } from './db/database.js';
 
 const app = express();
 const server = http.createServer(app);
 
-// Dynamic origin validator for local network and dev devices
-const isAllowedOrigin = (
-  origin: string | undefined,
-  callback: (err: Error | null, allow?: boolean) => void
-) => {
-  if (!origin) return callback(null, true);
-  if (
-    CONFIG.NODE_ENV === 'development' ||
-    origin === CONFIG.CLIENT_ORIGIN ||
-    origin === 'http://localhost:5173' ||
-    origin === 'https://localhost:5173' ||
-    origin === 'http://127.0.0.1:5173' ||
-    origin === 'https://127.0.0.1:5173' ||
-    /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/.test(origin)
-  ) {
-    return callback(null, true);
-  }
-  return callback(null, false);
-};
+const allowedOrigins = new Set(CONFIG.CLIENT_ORIGIN.split(',').map(origin => origin.trim()).filter(Boolean));
+if (process.env.RENDER_EXTERNAL_URL) allowedOrigins.add(process.env.RENDER_EXTERNAL_URL);
+const allowsOrigin = (origin?: string) => !origin || CONFIG.NODE_ENV === 'development' || allowedOrigins.has(origin);
+const isAllowedOrigin = (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) =>
+  callback(null, allowsOrigin(origin));
 
 // CORS
 app.use(
@@ -46,7 +32,13 @@ app.use(express.json());
 
 // Health & Keep-alive endpoint for Render (placed before rate limiting so tab pings are never blocked)
 app.get(['/health', '/api/keep-alive'], (_req: Request, res: Response) => {
-  res.json({
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    getDatabase().prepare('SELECT 1').get();
+  } catch {
+    return res.status(503).json({ status: 'unavailable' });
+  }
+  return res.json({
     status: 'ok',
     timestamp: Date.now(),
     uptime: process.uptime(),
@@ -87,6 +79,11 @@ app.get('/api/rooms/:code/history', (req: Request, res: Response) => {
   if (!room) {
     return res.status(404).json({ error: 'Room not found' });
   }
+  const token = req.header('authorization')?.match(/^Bearer (.{1,128})$/)?.[1];
+  const session = token ? getSession(token) : null;
+  res.setHeader('Cache-Control', 'no-store');
+  if (!session) return res.status(401).json({ error: 'Sign in as a guest to view hand history.' });
+  if (!room.players.has(session.player_id)) return res.status(403).json({ error: 'A seat is required to view hand history.' });
   const history = getRecentHands(room.id, 20);
   return res.json({ history });
 });
@@ -98,6 +95,8 @@ const io = new Server(server, {
     methods: ['GET', 'POST'],
     credentials: true,
   },
+  allowRequest: (req, callback) => callback(null, allowsOrigin(req.headers.origin)),
+  maxHttpBufferSize: 65536,
   transports: ['websocket', 'polling'],
   pingTimeout: 30000,
   pingInterval: 10000,
@@ -123,5 +122,20 @@ if (fs.existsSync(webDistPath)) {
 server.listen(CONFIG.PORT, () => {
   console.log(`[Poker Server] Running on port ${CONFIG.PORT} in ${CONFIG.NODE_ENV} mode`);
 });
+
+let shuttingDown = false;
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.info(JSON.stringify({ event: 'server.shutdown', signal, sockets: io.engine.clientsCount }));
+    const timeout = setTimeout(() => process.exit(1), 5000);
+    timeout.unref();
+    io.close(() => {
+      clearTimeout(timeout);
+      process.exit(0);
+    });
+  });
+}
 
 export { app, server, io };

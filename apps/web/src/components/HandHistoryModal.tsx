@@ -12,7 +12,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { CardView } from './CardView.js';
-import { formatRupee, VIRTUAL_CURRENCY_DISCLAIMER } from '@poker/shared';
+import { formatChips, VIRTUAL_CURRENCY_DISCLAIMER } from '@poker/shared';
 import type { Card } from '@poker/shared';
 
 interface HandHistoryModalProps {
@@ -31,13 +31,19 @@ export const HandHistoryModal: React.FC<HandHistoryModalProps> = ({
 
   useEffect(() => {
     const serverUrl = import.meta.env.VITE_SERVER_URL || '';
-    fetch(`${serverUrl}/api/rooms/${roomCode}/history`)
+    const controller = new AbortController();
+    const token = localStorage.getItem('poker_session_token');
+    fetch(`${serverUrl}/api/rooms/${roomCode}/history`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
+    })
       .then((res) => res.json())
       .then((data) => {
         setHistory(data.history || []);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [roomCode]);
 
   const displayedHistory = activeTab === 'recent' ? history.slice(0, 8) : history;
@@ -226,7 +232,7 @@ export const HandHistoryModal: React.FC<HandHistoryModalProps> = ({
                     </div>
 
                     <div className="text-base sm:text-lg font-black font-mono text-emerald-400 shrink-0">
-                      +{formatRupee(potAmount)}
+                      +{formatChips(potAmount)}
                     </div>
                   </div>
 

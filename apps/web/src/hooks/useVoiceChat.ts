@@ -93,7 +93,7 @@ async function acquireMicrophoneStream(): Promise<MediaStream> {
   });
 }
 
-export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayerId?: string) {
+export function useVoiceChat(socket: Socket | null, roomCode: string | undefined, connected: boolean) {
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -114,6 +114,8 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, PeerConnection>>(new Map()); // socketId -> PeerConnection
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const voiceAudioRef = useRef<AudioContext | null>(null);
+  const micRequestRef = useRef(false);
   const animFrameRef = useRef<number | null>(null);
   const isSpeakingRef = useRef(false);
   const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -180,6 +182,11 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
   const cleanup = useCallback(() => {
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    silenceTimerRef.current = null;
+    analyserRef.current = null;
+    if (voiceAudioRef.current) void voiceAudioRef.current.close().catch(() => {});
+    voiceAudioRef.current = null;
+    isSpeakingRef.current = false;
 
     teardownPeers();
 
@@ -202,7 +209,8 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = new AudioCtx() as AudioContext;
+      voiceAudioRef.current = ctx;
 
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
@@ -236,7 +244,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
           if (!isSpeakingRef.current) {
             isSpeakingRef.current = true;
             setIsSpeaking(true);
-            if (socketRef.current && roomCodeRef.current) {
+            if (socketRef.current?.connected && roomCodeRef.current) {
               socketRef.current.emit('voice:speaking', {
                 roomCode: roomCodeRef.current,
                 isSpeaking: true,
@@ -252,7 +260,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
             silenceTimerRef.current = setTimeout(() => {
               isSpeakingRef.current = false;
               setIsSpeaking(false);
-              if (socketRef.current && roomCodeRef.current) {
+              if (socketRef.current?.connected && roomCodeRef.current) {
                 socketRef.current.emit('voice:speaking', {
                   roomCode: roomCodeRef.current,
                   isSpeaking: false,
@@ -312,7 +320,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
         try {
           peerEntry.makingOffer = true;
           await pc.setLocalDescription();
-          if (socketRef.current && pc.localDescription) {
+          if (socketRef.current?.connected && pc.localDescription) {
             socketRef.current.emit('voice:signal', {
               toSocketId: peerSocketId,
               signal: { description: pc.localDescription },
@@ -326,7 +334,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
       };
 
       pc.onicecandidate = (event) => {
-        if (event.candidate && socketRef.current) {
+        if (event.candidate && socketRef.current?.connected) {
           socketRef.current.emit('voice:signal', {
             toSocketId: peerSocketId,
             signal: { candidate: event.candidate.toJSON() },
@@ -342,26 +350,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
         audioEl.volume = 1.0;
         audioEl.muted = false;
 
-        // Attempt playback — if blocked by autoplay policy, register a one-time
-        // user gesture listener that retries play on the next tap/click/key.
-        const tryPlay = () => {
-          const p = audioEl.play();
-          if (p !== undefined) {
-            p.catch(() => {
-              // Autoplay blocked — register one-time unlock on next user gesture
-              const unlockOnce = () => {
-                audioEl.play().catch(() => {});
-                window.removeEventListener('click', unlockOnce);
-                window.removeEventListener('touchstart', unlockOnce);
-                window.removeEventListener('keydown', unlockOnce);
-              };
-              window.addEventListener('click', unlockOnce, { once: true, passive: true });
-              window.addEventListener('touchstart', unlockOnce, { once: true, passive: true });
-              window.addEventListener('keydown', unlockOnce, { once: true, passive: true });
-            });
-          }
-        };
-        tryPlay();
+        audioEl.play().catch(() => {});
       };
 
       // FIX #3: ICE restart on both 'disconnected' (after 3s timeout) and 'failed'
@@ -456,99 +445,54 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
 
   // Join Voice Call (request microphone and unmute)
   const startVoice = useCallback(async () => {
-    if (!socketRef.current || !roomCodeRef.current) return;
+    const activeSocket = socketRef.current;
+    const activeRoom = roomCodeRef.current;
+    if (!activeSocket?.connected || !activeRoom || micRequestRef.current) return;
+    micRequestRef.current = true;
     setMicError(null);
 
     try {
       unlockAllAudio();
-
       const stream = await acquireMicrophoneStream();
       const track = stream.getAudioTracks()[0];
-      if (!track) {
-        throw new Error('No active audio track found on microphone stream.');
+      if (!track || activeSocket !== socketRef.current || activeRoom !== roomCodeRef.current) {
+        stream.getTracks().forEach(item => item.stop());
+        if (!track) setMicError('No active microphone track is available.');
+        return;
       }
       track.enabled = true;
-
-      // FIX #4: Auto re-acquire mic when track ends (mobile screen lock, OS revoke, etc.)
       track.onended = () => {
-        console.warn('Mic track ended (screen lock / OS revoke) — attempting re-acquisition...');
-        localStreamRef.current = null;
-
-        // Only attempt re-acquire if voice was active (user had mic on)
-        if (isVoiceActiveRef.current && !isMutedRef.current) {
-          // Small delay to let OS release the device
-          setTimeout(async () => {
-            try {
-              const newStream = await acquireMicrophoneStream();
-              const newTrack = newStream.getAudioTracks()[0];
-              if (!newTrack) throw new Error('No track after re-acquire');
-              newTrack.enabled = !isMutedRef.current;
-
-              // Re-wire onended for the new track too
-              newTrack.onended = track.onended;
-
-              localStreamRef.current = newStream;
-              setupVAD(newStream);
-              await attachTrackToPeers(newTrack, newStream);
-              console.info('Mic re-acquired successfully after track end.');
-            } catch (reacquireErr) {
-              console.warn('Mic re-acquisition failed:', reacquireErr);
-              setIsVoiceActive(false);
-              setIsMuted(true);
-              isVoiceActiveRef.current = false;
-              isMutedRef.current = true;
-              if (socketRef.current && roomCodeRef.current) {
-                socketRef.current.emit('voice:state', { roomCode: roomCodeRef.current, isMuted: true });
-              }
-              setMicError('Microphone was disconnected. Tap mic to reconnect.');
-            }
-          }, 500);
-        } else {
-          setIsVoiceActive(false);
-          setIsMuted(true);
-          isVoiceActiveRef.current = false;
-          isMutedRef.current = true;
-          if (socketRef.current && roomCodeRef.current) {
-            socketRef.current.emit('voice:state', { roomCode: roomCodeRef.current, isMuted: true });
-          }
-        }
+        if (localStreamRef.current !== stream) return;
+        cleanup();
+        if (activeSocket.connected) activeSocket.emit('voice:state', { roomCode: activeRoom, isMuted: true });
+        setMicError('Microphone disconnected. Tap the microphone to reconnect.');
       };
-
       localStreamRef.current = stream;
       isVoiceActiveRef.current = true;
+      isMutedRef.current = false;
       setIsVoiceActive(true);
       setIsMuted(false);
-      isMutedRef.current = false;
       setupVAD(stream);
-
-      // FIX #2: Attach mic track to all peer connections with robust fallback
       await attachTrackToPeers(track, stream);
-
-      // FIX #2: Don't re-emit voice:join here — it was already emitted on mount
-      // in the auto-join useEffect. Re-emitting causes duplicate peer entries.
-      // Only emit the mute state update.
-      socketRef.current.emit('voice:state', { roomCode: roomCodeRef.current, isMuted: false });
-    } catch (err: any) {
-      console.warn('Microphone access failed:', err);
-      if (err.message?.startsWith('INSECURE_CONTEXT')) {
-        setMicError('Microphone requires HTTPS when connecting from another device. Please open with https://');
-      } else if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        setMicError('Mic permission denied. Please allow microphone in browser settings.');
-      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-        setMicError('No microphone detected on this device.');
-      } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
-        setMicError('Microphone is in use by another application or OS.');
-      } else if (err.name === 'OverconstrainedError') {
-        setMicError('Microphone constraints not supported by device.');
-      } else {
-        setMicError(err.message || 'Could not access microphone.');
+      if (activeSocket.connected && activeRoom === roomCodeRef.current) {
+        activeSocket.emit('voice:state', { roomCode: activeRoom, isMuted: false });
       }
+    } catch (cause) {
+      if (activeRoom !== roomCodeRef.current) return;
+      const error = cause as Error;
+      if (error.message?.startsWith('INSECURE_CONTEXT')) setMicError('Microphone access requires HTTPS.');
+      else if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+        setMicError('Mic permission denied. Allow microphone access in browser settings to try again.');
+      } else if (error.name === 'NotFoundError') setMicError('No microphone detected.');
+      else setMicError('Could not start the microphone.');
+    } finally {
+      micRequestRef.current = false;
     }
-  }, [unlockAllAudio]);
+  }, [cleanup, unlockAllAudio]);
 
   // Leave Voice Call
   const stopVoice = useCallback(() => {
-    if (socketRef.current && roomCodeRef.current) {
+    if (socketRef.current?.connected && roomCodeRef.current) {
       socketRef.current.emit('voice:leave', { roomCode: roomCodeRef.current });
     }
     cleanup();
@@ -578,7 +522,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
     setIsMuted(nextMute);
     isMutedRef.current = nextMute;
 
-    if (socketRef.current && roomCodeRef.current) {
+    if (socketRef.current?.connected && roomCodeRef.current) {
       socketRef.current.emit('voice:state', { roomCode: roomCodeRef.current, isMuted: nextMute });
       if (nextMute) {
         socketRef.current.emit('voice:speaking', { roomCode: roomCodeRef.current, isSpeaking: false });
@@ -586,49 +530,6 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
       }
     }
   }, [isMuted, startVoice]);
-
-  // Auto-join voice room as a participant upon entering table/lobby
-  useEffect(() => {
-    if (!socket || !roomCode) return;
-
-    socket.emit('voice:join', { roomCode });
-    socket.emit('voice:state', { roomCode, isMuted: true });
-
-    // Handle Socket.io reconnects:
-    // On reconnect the socket gets a NEW socket.id, so old peer connections
-    // have stale socket IDs for signaling. We must tear them all down and
-    // let voice:peers response re-create them with the correct IDs.
-    const handleReconnect = () => {
-      console.info('Socket reconnected — tearing down stale voice peers and re-joining.');
-      teardownPeers();
-
-      socket.emit('voice:join', { roomCode });
-      socket.emit('voice:state', { roomCode, isMuted: isMutedRef.current });
-      // voice:peers response will re-create peer connections.
-      // createPeer already attaches localStreamRef's live track if available.
-    };
-
-    socket.on('connect', handleReconnect);
-
-    // Resume audio playback when page becomes visible again (mobile tab switch)
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        // Re-play all audio elements that may have been suspended
-        peersRef.current.forEach(({ audioEl }) => {
-          if (audioEl.paused && audioEl.srcObject) {
-            audioEl.play().catch(() => {});
-          }
-        });
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      socket.off('connect', handleReconnect);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      socket.emit('voice:leave', { roomCode });
-    };
-  }, [socket, roomCode, teardownPeers]);
 
   // Socket signaling listeners with W3C Perfect Negotiation
   useEffect(() => {
@@ -714,7 +615,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
 
           if (description.type === 'offer') {
             await pc.setLocalDescription();
-            if (socketRef.current && pc.localDescription) {
+            if (socketRef.current?.connected && pc.localDescription) {
               socketRef.current.emit('voice:signal', {
                 toSocketId: fromSocketId,
                 signal: { description: pc.localDescription },
@@ -744,6 +645,7 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
       const peer = peersRef.current.get(data.socketId);
       if (peer) {
         try {
+          if (peer.disconnectTimer) clearTimeout(peer.disconnectTimer);
           peer.pc.close();
           peer.audioEl.srcObject = null;
           peer.audioEl.remove();
@@ -794,6 +696,17 @@ export function useVoiceChat(socket: Socket | null, roomCode?: string, _myPlayer
       socket.off('voice:player-state', handlePlayerState);
     };
   }, [socket, roomCode, createPeer]);
+
+  // The seat handshake finishes before voice resumes on the new socket.
+  useEffect(() => {
+    if (!socket || !roomCode || !connected) return;
+    socket.emit('voice:join', { roomCode });
+    socket.emit('voice:state', { roomCode, isMuted: isMutedRef.current });
+    return () => {
+      if (socket.connected) socket.emit('voice:leave', { roomCode });
+      teardownPeers();
+    };
+  }, [socket, roomCode, connected, teardownPeers]);
 
   // Clean up when leaving room
   useEffect(() => {

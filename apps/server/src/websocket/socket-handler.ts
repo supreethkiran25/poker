@@ -1,15 +1,14 @@
+import { z } from 'zod';
 import type { Server, Socket } from 'socket.io';
 import {
   CreateRoomSchema,
   JoinRoomSchema,
-  LeaveRoomSchema,
   PlayerReadySchema,
   StartGameSchema,
   GameActionSchema,
   ChatMessageSchema,
   ReactionSchema,
   UpdateConfigSchema,
-  KickPlayerSchema,
   AddBotSchema,
   RemoveBotSchema,
   FillBotsSchema,
@@ -18,27 +17,66 @@ import {
   type ChatMessage,
   type ReactionItem,
 } from '@poker/shared';
+import { balance, fundedRoom, fundSeat, reloadWallet, reverseRebuy, settleSeat, walletActivity } from '../db/wallet.js';
+import { getPlayerHands, getPlayerSessions } from '../db/database.js';
 import { roomManager, type Room } from '../rooms/room-manager.js';
 import { authenticateSession, type AuthenticatedPlayer } from '../auth/session.js';
+
+const handshakeSchema = z.object({
+  sessionToken: z.string().min(1).max(128).nullish(),
+  name: z.string().trim().min(1).max(25).nullish(),
+  avatar: z.string().min(1).max(32).nullish(),
+});
+const roomCodeSchema = z.string().trim().min(3).max(10).toUpperCase();
+const voiceRoomSchema = z.object({ roomCode: roomCodeSchema });
+const voiceSignalSchema = z.object({
+  toSocketId: z.string().max(64),
+  signal: z.object({
+    description: z.object({ type: z.enum(['offer', 'answer']), sdp: z.string().max(16384) }).optional(),
+    candidate: z.object({
+      candidate: z.string().max(4096),
+      sdpMid: z.string().max(256).nullish(),
+      sdpMLineIndex: z.number().int().nonnegative().nullish(),
+      usernameFragment: z.string().max(256).nullish(),
+    }).optional(),
+  }).refine(signal => Boolean(signal.description) !== Boolean(signal.candidate)),
+});
 
 interface SocketSessionData {
   player: AuthenticatedPlayer;
   currentRoomCode?: string;
   lastMessageTime?: number;
   messageCount?: number;
-  chatCount?: number;
-  reactionCount?: number;
+
 }
 
 export function registerSocketHandlers(io: Server): void {
   io.on('connection', (socket: Socket) => {
     // Session state attached to socket
+    let guest: AuthenticatedPlayer | undefined;
     const sessionData: SocketSessionData = {
-      player: authenticateSession(),
+      get player() { return guest ??= authenticateSession(); },
+      set player(value) { guest = value; },
       messageCount: 0,
-      chatCount: 0,
-      reactionCount: 0,
     };
+    let handshakeComplete = false;
+    const chatTimes: number[] = [];
+    const reactionTimes: number[] = [];
+    const signalTimes: number[] = [];
+
+    function allowMessage(times: number[], limit: number): boolean {
+      const now = Date.now();
+      while (times.length && now - times[0] >= 3000) times.shift();
+      if (times.length >= limit) return false;
+      times.push(now);
+      return true;
+    }
+
+    function seatedRoom(code?: string): Room | null {
+      if (!code || sessionData.currentRoomCode !== code) return null;
+      const room = roomManager.getRoomByCode(code);
+      return room?.players.get(sessionData.player.playerId)?.socketId === socket.id ? room : null;
+    }
 
     // Helper: broadcast personalized game state so no hole cards are leaked!
     const broadcastGameState = (room: Room) => {
@@ -76,81 +114,120 @@ export function registerSocketHandlers(io: Server): void {
       return true;
     };
 
-    // 1. Session Auth / Handshake
+    function bindRoom(room: Room): void {
+      const playerId = sessionData.player.playerId;
+      const previousId = room.players.get(playerId)?.socketId;
+      sessionData.currentRoomCode = room.code;
+      socket.join(`room:${room.code}`);
+      room.setPlayerConnection(playerId, true, socket.id);
+      if (previousId && previousId !== socket.id) {
+        const previous = io.sockets.sockets.get(previousId);
+        previous?.emit('session:replaced');
+        previous?.disconnect(true);
+      }
+      room.onStateChanged = () => {
+        broadcastGameState(room);
+        broadcastRoomState(room);
+      };
+      room.onWalletSettled = (id) => io.to(`wallet:${id}`).emit('wallet:balance', { chips: balance(id) });
+      room.onChatMessage = (message) => io.to(`room:${room.code}`).emit('chat:message', message);
+    }
+
+    function sendWallet() {
+      socket.emit('wallet:balance', { chips: balance(sessionData.player.playerId) });
+    }
+
+    socket.on('wallet:reload', () => {
+      if (!checkRateLimit() || !handshakeComplete) return;
+      const room = seatedRoom(sessionData.currentRoomCode);
+      if (room && !room.isPractice && (room.engine.getPlayer(sessionData.player.playerId)?.chips ?? 0) > 0) return;
+      reloadWallet(sessionData.player.playerId);
+      sendWallet();
+    });
+
+    socket.on('activity:get', (reply: unknown) => {
+      if (!checkRateLimit() || !handshakeComplete || typeof reply !== 'function') return;
+      const playerId = sessionData.player.playerId;
+      reply({ hands: getPlayerHands(playerId), sessions: getPlayerSessions(playerId), credits: walletActivity(playerId) });
+    });
+
+    function roomSnapshot(room: Room) {
+      return {
+        roomCode: room.code,
+        practice: room.isPractice,
+        roomState: room.getPublicState(),
+        gameState: room.getGamePublicState(sessionData.player.playerId),
+        chatMessages: room.config.chatEnabled ? room.chatMessages : [],
+        sessionToken: sessionData.player.sessionToken,
+        playerId: sessionData.player.playerId,
+      };
+    }
+
     socket.on('auth:handshake', (payload: unknown) => {
+      if (!checkRateLimit() || handshakeComplete || sessionData.currentRoomCode) return;
+      const result = handshakeSchema.safeParse(payload);
+      if (!result.success) {
+        socket.emit('error:notification', { code: 'AUTH_ERROR', message: 'Invalid guest profile.' });
+        return;
+      }
       try {
-        const data = payload as {
-          sessionToken?: string;
-          name?: string;
-          avatar?: string;
-          roomCode?: string;
-          playerId?: string;
-        };
-        sessionData.player = authenticateSession(
-          data.sessionToken,
-          data.name,
-          data.avatar,
-          data.playerId
-        );
-        socket.emit('auth:success', {
-          playerId: sessionData.player.playerId,
-          sessionToken: sessionData.player.sessionToken,
-          name: sessionData.player.name,
-          avatar: sessionData.player.avatar,
-        });
-
-        // If player refreshed or reconnected, re-attach them immediately to their active room
-        let room = data.roomCode ? roomManager.getRoomByCode(data.roomCode.toUpperCase()) : null;
-        if (!room) {
-          room = roomManager.findRoomByPlayerId(sessionData.player.playerId);
-        }
-        if (!room && data.playerId) {
-          room = roomManager.findRoomByPlayerId(data.playerId);
-        }
-
-        if (room) {
-          let seated = room.players.get(sessionData.player.playerId);
-          if (!seated && data.playerId) {
-            seated = room.players.get(data.playerId);
-            if (seated) {
-              sessionData.player.playerId = seated.id;
-            }
-          }
-
-          if (seated) {
-            sessionData.currentRoomCode = room.code;
-            socket.join(`room:${room.code}`);
-            room.setPlayerConnection(sessionData.player.playerId, true, socket.id);
-
-            room.onStateChanged = () => {
-              broadcastGameState(room);
-              broadcastRoomState(room);
-            };
-
-            room.onChatMessage = (msg) => {
-              io.to(`room:${room.code}`).emit('chat:message', msg);
-            };
-
-            socket.emit('room:joined', {
-              roomCode: room.code,
-              roomState: room.getPublicState(),
-              gameState: room.getGamePublicState(sessionData.player.playerId),
-              sessionToken: sessionData.player.sessionToken,
-              playerId: sessionData.player.playerId,
-            });
-
-            broadcastRoomState(room);
-            broadcastGameState(room);
-          }
-        }
-      } catch (err: any) {
-        socket.emit('error:notification', { code: 'AUTH_ERROR', message: err.message });
+        const { sessionToken, name, avatar } = result.data;
+        sessionData.player = authenticateSession(sessionToken ?? undefined, name ?? undefined, avatar ?? undefined);
+      } catch {
+        socket.emit('error:notification', { code: 'SESSION_EXPIRED', message: 'This guest session has expired.' });
+        return;
+      }
+      handshakeComplete = true;
+      const room = roomManager.findRoomByPlayerId(sessionData.player.playerId);
+      const playerId = sessionData.player.playerId;
+      const funded = fundedRoom(playerId);
+      if (!room && funded && !roomManager.getRoomById(funded)) {
+        settleSeat(playerId, funded, undefined, 'Restart recovery');
+        socket.emit('table:recovered');
+      }
+      socket.join(`wallet:${playerId}`);
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code });
+      sendWallet();
+      if (room) {
+        bindRoom(room);
+        socket.emit('room:joined', roomSnapshot(room));
+        broadcastRoomState(room);
+        broadcastGameState(room);
       }
     });
 
+    socket.on('profile:update', (payload: unknown, reply?: (result: { ok: boolean }) => void) => {
+      const profile = handshakeSchema.pick({ name: true, avatar: true }).safeParse(payload);
+      const respond = (ok: boolean) => { if (typeof reply === 'function') reply({ ok }); };
+      if (!checkRateLimit() || !handshakeComplete || sessionData.currentRoomCode || !profile.success || !profile.data.name) {
+        return respond(false);
+      }
+      const { name, avatar } = profile.data;
+      sessionData.player = authenticateSession(sessionData.player.sessionToken, name, avatar ?? undefined);
+      socket.emit('auth:success', sessionData.player);
+      respond(true);
+    });
+
+    function confirmRoomAvailable(code?: string): boolean {
+      const existing = roomManager.findRoomByPlayerId(sessionData.player.playerId);
+      if (!existing) {
+        const funded = fundedRoom(sessionData.player.playerId);
+        if (!funded) return true;
+        if (!roomManager.getRoomById(funded)) {
+          settleSeat(sessionData.player.playerId, funded, undefined, 'Recovered table stack');
+          return true;
+        }
+        socket.emit('error:notification', { code: 'SETTLEMENT_PENDING', message: 'Your previous hand is still settling. Try again when it ends.' });
+        return false;
+      }
+      if (existing.code === code) return true;
+      socket.emit('error:notification', { code: 'ALREADY_SEATED', message: 'Leave your current table before opening another.' });
+      return false;
+    }
+
     // 2. Create Room
     socket.on('room:create', (payload: unknown) => {
-      if (!checkRateLimit()) return;
+      if (!checkRateLimit() || !confirmRoomAvailable()) return;
       const parsed = CreateRoomSchema.safeParse(payload);
       if (!parsed.success) {
         socket.emit('error:notification', {
@@ -163,60 +240,37 @@ export function registerSocketHandlers(io: Server): void {
       sessionData.player.name = parsed.data.hostName;
       sessionData.player.avatar = parsed.data.avatar;
 
-      const room = roomManager.createRoom(
-        sessionData.player.playerId,
-        sessionData.player.name,
-        sessionData.player.avatar,
-        parsed.data.config,
-        parsed.data.buyIn
-      );
-
-      sessionData.currentRoomCode = room.code;
-      socket.join(`room:${room.code}`);
-      room.setPlayerConnection(sessionData.player.playerId, true, socket.id);
-
-      room.onStateChanged = () => {
-        broadcastGameState(room);
-        broadcastRoomState(room);
-      };
-
-      room.onChatMessage = (msg) => {
-        io.to(`room:${room.code}`).emit('chat:message', msg);
-      };
-
-      socket.emit('room:created', {
-        roomCode: room.code,
-        roomState: room.getPublicState(),
-        gameState: room.getGamePublicState(sessionData.player.playerId),
-      });
+      const playerId = sessionData.player.playerId;
+      const buyIn = parsed.data.buyIn ?? parsed.data.config?.startingChips ?? DEFAULT_ROOM_CONFIG.startingChips;
+      const room = roomManager.createRoom(playerId, sessionData.player.name, sessionData.player.avatar, parsed.data.config, buyIn);
+      try {
+        fundSeat(playerId, room.id, buyIn, 'Entry');
+      } catch (error) {
+        roomManager.removeRoom(room.code);
+        socket.emit('error:notification', { code: 'CREATE_FAILED', message: (error as Error).message });
+        return;
+      }
+      sessionData.player = authenticateSession(sessionData.player.sessionToken, parsed.data.hostName, parsed.data.avatar);
+      sendWallet();
+      bindRoom(room);
+      socket.emit('room:created', roomSnapshot(room));
 
       broadcastRoomState(room);
     });
 
     // 2b. Quick Play with Bots (1-Click Instant Game)
     socket.on('room:quick-play-bots', (payload: unknown) => {
-      if (!checkRateLimit()) return;
+      if (!checkRateLimit() || !confirmRoomAvailable()) return;
 
       const data = (payload && typeof payload === 'object') ? (payload as Record<string, any>) : {};
       const playerName =
-        typeof data.playerName === 'string' && data.playerName.trim()
-          ? data.playerName.trim()
+        typeof data.playerName === 'string' && data.playerName.trim().slice(0, 25)
+          ? data.playerName.trim().slice(0, 25)
           : sessionData.player.name || 'Player';
-      const avatar = typeof data.avatar === 'string' ? data.avatar : sessionData.player.avatar;
+      const avatar = typeof data.avatar === 'string' && data.avatar.length <= 32 ? data.avatar : sessionData.player.avatar;
 
       sessionData.player.name = playerName;
       sessionData.player.avatar = avatar;
-
-      // Leave current room if already in one
-      if (sessionData.currentRoomCode) {
-        const oldRoom = roomManager.getRoomByCode(sessionData.currentRoomCode);
-        if (oldRoom) {
-          oldRoom.removePlayer(sessionData.player.playerId);
-          socket.leave(`room:${oldRoom.code}`);
-          broadcastRoomState(oldRoom);
-          broadcastGameState(oldRoom);
-        }
-      }
 
       const difficulty =
         typeof data.difficulty === 'string' &&
@@ -225,14 +279,14 @@ export function registerSocketHandlers(io: Server): void {
           : 'mixed';
 
       const botCount =
-        typeof data.botCount === 'number' && data.botCount >= 1 && data.botCount <= 7
+        typeof data.botCount === 'number' && Number.isInteger(data.botCount) && data.botCount >= 1 && data.botCount <= 7
           ? data.botCount
           : 4;
 
       const totalSeats = botCount + 1;
 
       const buyIn =
-        typeof data.buyIn === 'number' && data.buyIn >= 100
+        typeof data.buyIn === 'number' && Number.isSafeInteger(data.buyIn) && data.buyIn >= 100 && data.buyIn <= 100_000_000
           ? Math.round(data.buyIn)
           : 100000;
       const smallBlind = Math.max(5, Math.floor(buyIn / 100));
@@ -253,18 +307,8 @@ export function registerSocketHandlers(io: Server): void {
         buyIn
       );
 
-      sessionData.currentRoomCode = room.code;
-      socket.join(`room:${room.code}`);
-      room.setPlayerConnection(sessionData.player.playerId, true, socket.id);
-
-      room.onStateChanged = () => {
-        broadcastGameState(room);
-        broadcastRoomState(room);
-      };
-
-      room.onChatMessage = (msg) => {
-        io.to(`room:${room.code}`).emit('chat:message', msg);
-      };
+      room.isPractice = true;
+      bindRoom(room);
 
       // Fill with bots of chosen difficulty (e.g. 1 human + N bots)
       room.fillBots(totalSeats, difficulty);
@@ -276,11 +320,7 @@ export function registerSocketHandlers(io: Server): void {
         console.error('Failed to auto-start quick play bots game:', err);
       }
 
-      socket.emit('room:created', {
-        roomCode: room.code,
-        roomState: room.getPublicState(),
-        gameState: room.getGamePublicState(sessionData.player.playerId),
-      });
+      socket.emit('room:created', roomSnapshot(room));
 
       broadcastRoomState(room);
       broadcastGameState(room);
@@ -307,47 +347,24 @@ export function registerSocketHandlers(io: Server): void {
         return;
       }
 
-      // Re-authenticate or update session
-      sessionData.player = authenticateSession(
-        parsed.data.sessionToken,
-        parsed.data.playerName,
-        parsed.data.avatar,
-        parsed.data.playerId
-      );
-
-      // If this player is already seated in the room (e.g. page refresh), preserve their seated playerId
-      if (parsed.data.playerId && room.players.has(parsed.data.playerId)) {
-        sessionData.player.playerId = parsed.data.playerId;
-      }
+      if (!confirmRoomAvailable(room.code)) return;
+      sessionData.player = authenticateSession(sessionData.player.sessionToken, parsed.data.playerName, parsed.data.avatar);
 
       try {
-        room.addPlayer(
-          sessionData.player.playerId,
-          sessionData.player.name,
-          sessionData.player.avatar,
-          undefined,
-          parsed.data.buyIn
-        );
-        room.setPlayerConnection(sessionData.player.playerId, true, socket.id);
-        sessionData.currentRoomCode = room.code;
-        socket.join(`room:${room.code}`);
-
-        room.onStateChanged = () => {
-          broadcastGameState(room);
-          broadcastRoomState(room);
-        };
-
-        room.onChatMessage = (msg) => {
-          io.to(`room:${room.code}`).emit('chat:message', msg);
-        };
-
-        socket.emit('room:joined', {
-          roomCode: room.code,
-          roomState: room.getPublicState(),
-          gameState: room.getGamePublicState(sessionData.player.playerId),
-          sessionToken: sessionData.player.sessionToken,
-          playerId: sessionData.player.playerId,
-        });
+        const { playerId, name, avatar } = sessionData.player;
+        const buyIn = parsed.data.buyIn ?? room.config.startingChips;
+        const isNew = !room.players.has(playerId);
+        if (room.isPractice && isNew) throw new Error('This practice table is private.');
+        if (isNew) fundSeat(playerId, room.id, buyIn, 'Entry');
+        try {
+          room.addPlayer(playerId, name, avatar, undefined, buyIn);
+        } catch (error) {
+          if (isNew) settleSeat(playerId, room.id, buyIn, 'Reversal');
+          throw error;
+        }
+        sendWallet();
+        bindRoom(room);
+        socket.emit('room:joined', roomSnapshot(room));
 
         broadcastRoomState(room);
         broadcastGameState(room);
@@ -362,7 +379,7 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = PlayerReadySchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room) return;
 
       room.setPlayerReady(sessionData.player.playerId, parsed.data.ready);
@@ -375,10 +392,15 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = UpdateConfigSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room || room.hostId !== sessionData.player.playerId) return;
 
-      room.config = { ...room.config, ...parsed.data.config };
+      if (room.engine.isHandInProgress() || parsed.data.config.maxPlayers !== room.config.maxPlayers) {
+        socket.emit('error:notification', { code: 'CONFIG_UNAVAILABLE', message: 'Settings can change between hands. Seat capacity is fixed.' });
+        return;
+      }
+      room.engine.updateConfig(parsed.data.config);
+      room.config = parsed.data.config;
       broadcastRoomState(room);
       broadcastGameState(room);
       io.to(`room:${room.code}`).emit('table:alert', {
@@ -394,7 +416,7 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = StartGameSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room) return;
 
       if (room.hostId !== sessionData.player.playerId) {
@@ -415,37 +437,28 @@ export function registerSocketHandlers(io: Server): void {
     });
 
     // 6. Game Action (Betting)
-    socket.on('game:action', (payload: unknown) => {
-      if (!checkRateLimit()) return;
+    socket.on('game:action', (payload: unknown, reply?: (result: { ok: boolean }) => void) => {
+      const respond = (ok: boolean) => { if (typeof reply === 'function') reply({ ok }); };
+      const fail = (code: string, message: string) => {
+        socket.emit('error:notification', { code, message });
+        respond(false);
+      };
+      if (!checkRateLimit()) return respond(false);
       const parsed = GameActionSchema.safeParse(payload);
-      if (!parsed.success) {
-        socket.emit('error:notification', {
-          code: 'INVALID_ACTION',
-          message: parsed.error.issues[0].message,
-        });
-        return;
+      if (!parsed.success) return fail('INVALID_ACTION', parsed.error.issues[0].message);
+
+      const { roomCode, actionId, type, amount, revision } = parsed.data;
+      const room = seatedRoom(roomCode);
+      if (!room) return fail('UNAUTHORIZED', 'An active seat is required.');
+      if ((handshakeComplete || revision !== undefined) && revision !== room.actionRevision) {
+        return fail('STALE_ACTION', 'The table has advanced. Check the current action.');
       }
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
-      if (!room) return;
-
-      const res = room.handlePlayerAction(
-        sessionData.player.playerId,
-        parsed.data.actionId,
-        parsed.data.type,
-        parsed.data.amount
-      );
-
-      if (!res.success) {
-        socket.emit('error:notification', {
-          code: 'ILLEGAL_ACTION',
-          message: res.error || 'Illegal action',
-        });
-        return;
-      }
-
+      const result = room.handlePlayerAction(sessionData.player.playerId, actionId, type, amount);
+      if (!result.success) return fail('ILLEGAL_ACTION', result.error || 'Illegal action');
       broadcastGameState(room);
       broadcastRoomState(room);
+      respond(true);
     });
 
     // 7. Room Chat
@@ -454,8 +467,8 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = ChatMessageSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
-      if (!room || !room.config.chatEnabled) return;
+      const room = seatedRoom(parsed.data.roomCode);
+      if (!room || !room.config.chatEnabled || !allowMessage(chatTimes, 4)) return;
 
       const chatMsg: ChatMessage = {
         id: crypto.randomUUID(),
@@ -477,8 +490,8 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = ReactionSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
-      if (!room || !room.config.reactionsEnabled) return;
+      const room = seatedRoom(parsed.data.roomCode);
+      if (!room || !room.config.reactionsEnabled || !allowMessage(reactionTimes, 6)) return;
 
       const reactionItem: ReactionItem = {
         id: crypto.randomUUID(),
@@ -494,7 +507,7 @@ export function registerSocketHandlers(io: Server): void {
     // 9. Rematch
     socket.on('game:rematch', (payload: unknown) => {
       if (!checkRateLimit()) return;
-      const room = roomManager.getRoomByCode(sessionData.currentRoomCode || '');
+      const room = seatedRoom(sessionData.currentRoomCode);
       if (!room) return;
 
       if (room.hostId !== sessionData.player.playerId) {
@@ -520,7 +533,7 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = AddBotSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room) return;
 
       // Allow host or solo human player to add bots
@@ -557,7 +570,7 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = RemoveBotSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room) return;
 
       const humanCount = Array.from(room.players.values()).filter((p) => !p.isBot).length;
@@ -594,7 +607,7 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = FillBotsSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room) return;
 
       const humanCount = Array.from(room.players.values()).filter((p) => !p.isBot).length;
@@ -624,7 +637,7 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = ClearBotsSchema.safeParse(payload);
       if (!parsed.success) return;
 
-      const room = roomManager.getRoomByCode(parsed.data.roomCode);
+      const room = seatedRoom(parsed.data.roomCode);
       if (!room) return;
 
       const humanCount = Array.from(room.players.values()).filter((p) => !p.isBot).length;
@@ -649,10 +662,10 @@ export function registerSocketHandlers(io: Server): void {
 
     // 10. Voice Signaling (WebRTC Mesh Audio)
     socket.on('voice:join', (payload: { roomCode: string }) => {
-      const roomCode = payload?.roomCode?.toUpperCase();
-      if (!roomCode) return;
-      const room = roomManager.getRoomByCode(roomCode);
-      if (!room) return;
+      const parsed = voiceRoomSchema.safeParse(payload);
+      if (!parsed.success || !checkRateLimit()) return;
+      const { roomCode } = parsed.data;
+      if (!seatedRoom(roomCode)?.config.voiceEnabled) return;
 
       // Join voice room
       socket.join(`voice:${roomCode}`);
@@ -664,7 +677,7 @@ export function registerSocketHandlers(io: Server): void {
       });
 
       // Set player ID on socket immediately
-      (socket as any).__playerId = sessionData.player.playerId;
+      socket.data.playerId = sessionData.player.playerId;
 
       // Send existing peers in this voice room to the joiner
       const voiceRoom = io.sockets.adapter.rooms.get(`voice:${roomCode}`);
@@ -673,7 +686,7 @@ export function registerSocketHandlers(io: Server): void {
         for (const peerSocketId of voiceRoom) {
           if (peerSocketId !== socket.id) {
             const peerSocket = io.sockets.sockets.get(peerSocketId);
-            const peerPlayerId = (peerSocket as any)?.__playerId || peerSocketId;
+            const peerPlayerId = peerSocket?.data.playerId || peerSocketId;
             peers.push({ playerId: peerPlayerId, socketId: peerSocketId });
           }
         }
@@ -681,18 +694,24 @@ export function registerSocketHandlers(io: Server): void {
       socket.emit('voice:peers', { peers });
     });
 
-    socket.on('voice:signal', (payload: { toSocketId: string; signal: any }) => {
-      if (!payload?.toSocketId || !payload.signal) return;
-      io.to(payload.toSocketId).emit('voice:signal', {
+    socket.on('voice:signal', (payload: unknown) => {
+      const body = voiceSignalSchema.safeParse(payload);
+      const roomCode = sessionData.currentRoomCode;
+      if (!body.success || !allowMessage(signalTimes, 120) || !seatedRoom(roomCode) || !socket.rooms.has(`voice:${roomCode}`)) return;
+      const { toSocketId, signal } = body.data;
+      if (!io.sockets.sockets.get(toSocketId)?.rooms.has(`voice:${roomCode}`)) return;
+      io.to(toSocketId).emit('voice:signal', {
         fromPlayerId: sessionData.player.playerId,
         fromSocketId: socket.id,
-        signal: payload.signal,
+        signal,
       });
     });
 
     socket.on('voice:speaking', (payload: { roomCode: string; isSpeaking: boolean }) => {
-      const roomCode = payload?.roomCode?.toUpperCase();
-      if (!roomCode) return;
+      const parsed = voiceRoomSchema.safeParse(payload);
+      if (!parsed.success) return;
+      const { roomCode } = parsed.data;
+      if (!seatedRoom(roomCode) || !socket.rooms.has(`voice:${roomCode}`)) return;
       io.to(`voice:${roomCode}`).emit('voice:player-speaking', {
         playerId: sessionData.player.playerId,
         isSpeaking: !!payload.isSpeaking,
@@ -700,8 +719,10 @@ export function registerSocketHandlers(io: Server): void {
     });
 
     socket.on('voice:state', (payload: { roomCode: string; isMuted: boolean }) => {
-      const roomCode = payload?.roomCode?.toUpperCase();
-      if (!roomCode) return;
+      const parsed = voiceRoomSchema.safeParse(payload);
+      if (!parsed.success) return;
+      const { roomCode } = parsed.data;
+      if (!seatedRoom(roomCode) || !socket.rooms.has(`voice:${roomCode}`)) return;
       io.to(`voice:${roomCode}`).emit('voice:player-state', {
         playerId: sessionData.player.playerId,
         isMuted: !!payload.isMuted,
@@ -709,8 +730,10 @@ export function registerSocketHandlers(io: Server): void {
     });
 
     socket.on('voice:leave', (payload: { roomCode: string }) => {
-      const roomCode = payload?.roomCode?.toUpperCase();
-      if (!roomCode) return;
+      const parsed = voiceRoomSchema.safeParse(payload);
+      if (!parsed.success) return;
+      const { roomCode } = parsed.data;
+      if (!seatedRoom(roomCode) || !socket.rooms.has(`voice:${roomCode}`)) return;
       socket.leave(`voice:${roomCode}`);
       socket.to(`voice:${roomCode}`).emit('voice:peer-left', {
         playerId: sessionData.player.playerId,
@@ -722,11 +745,14 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('room:leave', (payload: unknown) => {
       if (!checkRateLimit()) return;
       const data = payload as { roomCode?: string };
-      const code = (data?.roomCode || sessionData.currentRoomCode || '').toUpperCase();
-      const room = roomManager.getRoomByCode(code);
+      const code = roomCodeSchema.safeParse(data?.roomCode ?? sessionData.currentRoomCode).data;
+      const room = seatedRoom(code);
       if (room) {
         const playerName = sessionData.player.name;
-        room.removePlayer(sessionData.player.playerId);
+        const playerId = sessionData.player.playerId;
+        room.removePlayer(playerId, !room.isPractice);
+        sendWallet();
+        socket.emit('room:left');
         socket.leave(`room:${room.code}`);
 
         // Also leave voice room and notify voice peers
@@ -742,9 +768,8 @@ export function registerSocketHandlers(io: Server): void {
         const activeHumans = Array.from(room.players.values()).filter(
           (p) => !p.isBot && p.isConnected
         );
-        if (activeHumans.length === 0) {
-          room.clearBotTimer();
-        }
+        if (activeHumans.length === 0) room.clearBotTimer();
+        if (![...room.players.values()].some(player => !player.isBot)) roomManager.removeRoom(room.code);
 
         broadcastRoomState(room);
         broadcastGameState(room);
@@ -761,11 +786,31 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('player:rebuy', (payload: unknown) => {
       if (!checkRateLimit()) return;
       const data = payload as { roomCode?: string; amount?: number };
-      const code = (data?.roomCode || sessionData.currentRoomCode || '').toUpperCase();
-      const room = roomManager.getRoomByCode(code);
+      const code = roomCodeSchema.safeParse(data?.roomCode ?? sessionData.currentRoomCode).data;
+      const room = seatedRoom(code);
       if (!room) return;
 
-      const result = room.rebuyPlayer(sessionData.player.playerId, data?.amount);
+      const playerId = sessionData.player.playerId;
+      const amount = data?.amount ?? (room.config.startingChips || 100000);
+      if (!Number.isSafeInteger(amount) || amount < 100 || amount > 50_000_000) {
+        socket.emit('error:notification', { code: 'REBUY_DENIED', message: 'Enter a valid rebuy amount.' });
+        return;
+      }
+      const player = room.engine.getPlayer(playerId);
+      const inHand = room.engine.isHandInProgress() && player && player.chips > 0 && !player.hasFolded;
+      if (!room.isPractice && !inHand) {
+        try {
+          fundSeat(playerId, room.id, amount, 'Rebuy');
+        } catch (error) {
+          socket.emit('error:notification', { code: 'REBUY_DENIED', message: (error as Error).message });
+          return;
+        }
+      }
+      const result = room.rebuyPlayer(playerId, amount);
+      if (!room.isPractice && !inHand) {
+        if (!result.success) reverseRebuy(playerId, room.id, amount);
+        sendWallet();
+      }
       if (!result.success) {
         socket.emit('table:alert', {
           id: crypto.randomUUID(),
@@ -794,8 +839,8 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('player:ready-next', (payload: unknown) => {
       if (!checkRateLimit()) return;
       const data = payload as { roomCode?: string; ready: boolean };
-      const code = (data?.roomCode || sessionData.currentRoomCode || '').toUpperCase();
-      const room = roomManager.getRoomByCode(code);
+      const code = roomCodeSchema.safeParse(data?.roomCode ?? sessionData.currentRoomCode).data;
+      const room = seatedRoom(code);
       if (!room) return;
 
       const started = room.setPlayerNextHandReady(sessionData.player.playerId, !!data?.ready);
@@ -815,8 +860,8 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('game:next-hand', (payload: unknown) => {
       if (!checkRateLimit()) return;
       const data = payload as { roomCode?: string };
-      const code = (data?.roomCode || sessionData.currentRoomCode || '').toUpperCase();
-      const room = roomManager.getRoomByCode(code);
+      const code = roomCodeSchema.safeParse(data?.roomCode ?? sessionData.currentRoomCode).data;
+      const room = seatedRoom(code);
       if (!room) return;
 
       if (room.hostId !== sessionData.player.playerId) {
@@ -860,7 +905,7 @@ export function registerSocketHandlers(io: Server): void {
     // 15. Disconnect Handler
     socket.on('disconnect', () => {
       if (sessionData.currentRoomCode) {
-        const room = roomManager.getRoomByCode(sessionData.currentRoomCode);
+        const room = seatedRoom(sessionData.currentRoomCode);
         if (room) {
           room.setPlayerConnection(sessionData.player.playerId, false);
           broadcastRoomState(room);

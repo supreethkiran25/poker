@@ -1,13 +1,26 @@
-import { defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+
+const serviceWorker: Plugin = {
+  name: 'pokercircle-service-worker',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const release = createHash('sha256').update(Object.keys(bundle).sort().join('\n')).digest('hex').slice(0, 12);
+    const worker = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8');
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker.replace('pokercircle-static-v1', `pokercircle-static-${release}`) });
+  },
+};
 
 const isHttps = process.env.HTTP !== 'true' && !process.argv.includes('--no-https');
 
 export default defineConfig({
   plugins: [
-    react() as any,
-    ...(isHttps ? [basicSsl() as any] : []),
+    react(),
+    serviceWorker,
+    ...(isHttps ? [basicSsl()] : []),
   ],
   server: {
     host: true,

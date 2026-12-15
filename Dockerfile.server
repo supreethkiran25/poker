@@ -5,8 +5,9 @@ COPY package*.json ./
 COPY packages/shared/package*.json ./packages/shared/
 COPY packages/poker-engine/package*.json ./packages/poker-engine/
 COPY apps/server/package*.json ./apps/server/
+COPY apps/web/package*.json ./apps/web/
 
-RUN npm install
+RUN npm ci
 
 COPY packages/shared ./packages/shared
 COPY packages/poker-engine ./packages/poker-engine
@@ -24,8 +25,9 @@ COPY package*.json ./
 COPY packages/shared/package*.json ./packages/shared/
 COPY packages/poker-engine/package*.json ./packages/poker-engine/
 COPY apps/server/package*.json ./apps/server/
+COPY apps/web/package*.json ./apps/web/
 
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/packages/poker-engine/dist ./packages/poker-engine/dist

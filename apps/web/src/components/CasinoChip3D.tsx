@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatRupee } from '@poker/shared';
+import { formatChips } from '@poker/shared';
 import { soundManager } from '../audio/sound-manager.js';
 
 export type ChipColor = 'red' | 'black' | 'blue' | 'gold' | 'green' | 'white';
@@ -106,7 +106,7 @@ export const CasinoChipFaceSVG: React.FC<{
   color: ChipColor;
   sizePx: number;
   label?: string;
-}> = ({ color, sizePx, label = '₹' }) => {
+}> = ({ color, sizePx, label = '◈' }) => {
   const theme = CHIP_THEMES[color];
 
   // 6 symmetric segments around 360° (every 60°)
@@ -240,7 +240,7 @@ export const CasinoChip3D: React.FC<{
   label?: string;
   className?: string;
   onClick?: () => void;
-}> = ({ color, sizePx = 28, label = '₹', className = '', onClick }) => {
+}> = ({ color, sizePx = 28, label = '◈', className = '', onClick }) => {
   const theme = CHIP_THEMES[color];
   const h = Math.max(3, Math.round(sizePx * 0.14)); // Cylindrical edge thickness
 
@@ -296,7 +296,7 @@ export const CasinoChip3D: React.FC<{
 
 /**
  * 3D High-Gloss Metallic Golden Coin
- * Gleaming radial specular shine, milled reeded rim, and embossed ₹ symbol with ambient golden glow.
+ * Gleaming radial specular shine, milled reeded rim, and embossed ◈ symbol with ambient golden glow.
  */
 export const GoldCoin3D: React.FC<{
   sizePx?: number;
@@ -335,12 +335,12 @@ export const GoldCoin3D: React.FC<{
           }}
         />
 
-        {/* Embossed ₹ Symbol */}
+        {/* Embossed ◈ Symbol */}
         <span
           className="font-black font-serif text-amber-950 drop-shadow-[0_1px_1px_rgba(255,255,255,0.7)] select-none leading-none z-10"
           style={{ fontSize: `${Math.max(9, Math.round(sizePx * 0.44))}px` }}
         >
-          ₹
+          ◈
         </span>
 
         {/* Diagonal specular glare bar */}
@@ -362,7 +362,7 @@ export const CasinoChipStack3D: React.FC<{
   sizePx?: number;
   label?: string;
   className?: string;
-}> = ({ color, count, sizePx = 28, label = '₹', className = '' }) => {
+}> = ({ color, count, sizePx = 28, label = '◈', className = '' }) => {
   const theme = CHIP_THEMES[color];
   const h = Math.max(3, Math.round(sizePx * 0.13)); // Chip edge height
   const actualCount = Math.max(1, Math.min(8, count));

@@ -1,0 +1,45 @@
+import React from 'react';
+import '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JoinTableModal } from '../src/components/JoinTableModal.js';
+import { ActionBar } from '../src/components/ActionBar.js';
+import { receiveWalletBalance } from '../src/utils/accountWallet.js';
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  receiveWalletBalance(100000);
+});
+afterEach(cleanup);
+
+describe('Join table', () => {
+  it('accepts an invite link and uses the table default unless the player enters an override', () => {
+    const join = vi.fn();
+    render(<JoinTableModal playerName="Parker" connected onClose={vi.fn()} onJoin={join}/>);
+    fireEvent.change(screen.getByLabelText('Room code or invite link'), { target: { value: 'https://example.org/room/54321' } });
+    fireEvent.click(screen.getByRole('button', {name: 'Join table'}));
+    expect(join).toHaveBeenCalledWith('54321','Parker',undefined);
+  });
+
+  it('keeps invalid invite text available for correction', () => {
+    const join = vi.fn();
+    render(<JoinTableModal playerName="Parker" connected onClose={vi.fn()} onJoin={join}/>);
+    fireEvent.change(screen.getByLabelText('Room code or invite link'), { target: { value: '1234x' } });
+    fireEvent.click(screen.getByRole('button', {name: 'Join table'}));
+    expect(screen.getByRole('alert').textContent).toContain('five-digit');
+    expect(join).not.toHaveBeenCalled();
+  });
+});
+
+describe('Betting actions', () => {
+  it('submits only the amount within the legal raise bounds', () => {
+    const action = vi.fn();
+    render(<ActionBar pot={150} currentBet={100} onAction={action} blocked={false} legalActions={[{type:'raise',minAmount:200,maxAmount:500}]}/>);
+    fireEvent.change(screen.getByLabelText('Raise to'), {target:{value:'199'}});
+    expect((screen.getByRole('button',{name:/raise to/i}) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Raise to'), {target:{value:'300'}});
+    fireEvent.click(screen.getByRole('button',{name:/raise to/i}));
+    expect(action).toHaveBeenCalledWith('raise',300);
+  });
+});
