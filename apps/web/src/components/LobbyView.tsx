@@ -93,7 +93,7 @@ export function LobbyView({
           <button className="club-button" disabled={!connected} onClick={() => setPanel('bots')}><Bot size={18}/> Manage bots</button>
           <button className="club-button club-primary" disabled={!canStart || starting} onClick={onStartGame}><Play size={18}/> {starting ? 'Starting…' : 'Start game'}</button>
           {!canStart && <p>At least two connected players must be ready.</p>}
-        </> : <button className="club-button club-primary" disabled={!connected} aria-pressed={Boolean(me?.isReady)} onClick={() => onToggleReady(!me?.isReady)}><Check size={18}/> {me?.isReady ? 'Ready ✓' : 'I’m ready'}</button>}
+        </> : <button className="club-button club-primary" disabled={!connected} aria-pressed={Boolean(me?.isReady)} onClick={() => onToggleReady(!me?.isReady)}><Check size={18}/> {me?.isReady ? 'Ready' : 'I’m ready'}</button>}
       </section>
     </div>
     {panel === 'voice' && participantAudio && <VoiceParticipants players={roomState.players.filter(player => !player.isBot && player.id !== myPlayerId)} audio={participantAudio} onClose={() => setPanel(undefined)}/>}
