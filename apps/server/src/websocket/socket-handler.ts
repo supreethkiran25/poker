@@ -1167,6 +1167,24 @@ export function registerSocketHandlers(io: Server): void {
         } catch {
           // Fall back to STUN-only or static TURN if Cloudflare API is unreachable
         }
+      } else if (CONFIG.METERED_TURN_DOMAIN && CONFIG.METERED_TURN_API_KEY && allowMessage(turnTimes, 3) && playerTurnAllowed) {
+        try {
+          const response = await fetch(
+            `https://${CONFIG.METERED_TURN_DOMAIN}/api/v1/turn/credentials?apiKey=${encodeURIComponent(CONFIG.METERED_TURN_API_KEY)}`,
+            {
+              method: 'GET',
+              signal: AbortSignal.timeout(3000),
+            }
+          );
+          if (response.ok) {
+            const data = (await response.json()) as { urls: string | string[]; username?: string; credential?: string }[];
+            if (Array.isArray(data)) {
+              iceServers = data;
+            }
+          }
+        } catch {
+          // Fall back to STUN-only if Metered API is unreachable
+        }
       } else if (CONFIG.VOICE_TURN_URLS.length && CONFIG.VOICE_TURN_SECRET) {
         const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
         const username = `${expiresAt}:${sessionData.player.playerId}`;
