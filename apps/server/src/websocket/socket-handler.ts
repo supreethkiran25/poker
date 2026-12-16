@@ -29,6 +29,7 @@ import {
 } from '@poker/shared';
 import { balance, fundedRoom, fundSeat, reloadWallet, reverseRebuy, settleSeat, walletActivity } from '../db/wallet.js';
 import { getDatabase, getGuestStatistics, getHandReplay, getPlayerHands, getPlayerSessions, getSession, recordBetaFeedback, revokeGuestCredential, touchGuestSession } from '../db/database.js';
+import { createTournament, getTournamentDetails, joinTournamentByCode, setTournamentReady, startTournament } from '../db/tournaments.js';
 import { sendPushToPlayer } from '../db/push.js';
 import { roomManager, type Room } from '../rooms/room-manager.js';
 import { authenticateSession, guestIsInactive, GuestAuthError, type AuthenticatedPlayer } from '../auth/session.js';
@@ -293,6 +294,52 @@ export function registerSocketHandlers(io: Server): void {
       if (!CONFIG.SOCIAL_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
       if (!checkRateLimit()) return reply({ error: 'Please wait before refreshing.' });
       reply(friendsSnapshot(sessionData.player.playerId, friendPresence));
+    });
+
+    socket.on('tournaments:command', (payload: unknown, reply: unknown) => {
+      if (!handshakeComplete || typeof reply !== 'function') return;
+      const input = z.object({
+        action: z.enum(['list', 'create', 'join', 'ready', 'start', 'details']),
+        name: z.string().max(40).optional(),
+        startingChips: z.number().int().min(1000).max(1000000).optional(),
+        code: z.string().max(16).optional(),
+        tournamentId: z.string().max(64).optional(),
+        ready: z.boolean().optional(),
+      }).safeParse(payload);
+      if (!input.success) return reply({ error: 'Invalid tournament request.' });
+      const db = getDatabase();
+      const playerId = sessionData.player.playerId;
+      const { action } = input.data;
+      if (action === 'list') {
+        const rows = db.prepare(`
+          SELECT t.* FROM tournaments t
+          JOIN tournament_players tp ON tp.tournament_id = t.id
+          WHERE tp.player_id = ?
+          ORDER BY t.created_at DESC LIMIT 20
+        `).all(playerId);
+        return reply({ tournaments: rows });
+      }
+      if (action === 'create') {
+        const t = createTournament(db, playerId, sessionData.player.name, sessionData.player.avatar, input.data.name || 'Private Tournament', input.data.startingChips || 10000);
+        return reply(getTournamentDetails(db, t.id));
+      }
+      if (action === 'join' && input.data.code) {
+        const t = joinTournamentByCode(db, input.data.code, playerId, sessionData.player.name, sessionData.player.avatar);
+        if (!t) return reply({ error: 'Tournament not found or already started.' });
+        return reply(getTournamentDetails(db, t.id));
+      }
+      if (action === 'ready' && input.data.tournamentId) {
+        setTournamentReady(db, input.data.tournamentId, playerId, Boolean(input.data.ready));
+        return reply(getTournamentDetails(db, input.data.tournamentId));
+      }
+      if (action === 'start' && input.data.tournamentId) {
+        if (!startTournament(db, input.data.tournamentId, playerId)) return reply({ error: 'Only the host can start a lobby tournament.' });
+        return reply(getTournamentDetails(db, input.data.tournamentId));
+      }
+      if (action === 'details' && input.data.tournamentId) {
+        return reply(getTournamentDetails(db, input.data.tournamentId));
+      }
+      return reply({ error: 'Invalid tournament action.' });
     });
 
     socket.on('friends:change', (payload: unknown, reply: unknown) => {

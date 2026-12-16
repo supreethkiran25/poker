@@ -69,6 +69,11 @@ export function CreateRoomModal({ initialName, presetsSocket, showPresets, conne
     <form className="club-form" onSubmit={create}>
       <label htmlFor="table-name">Table name <small>(optional)</small></label>
       <input id="table-name" value={config.tableName ?? ''} maxLength={32} onChange={e => update('tableName', e.target.value)} placeholder="Friday night Hold’em"/>
+      <label htmlFor="table-variant">Game variant</label>
+      <select id="table-variant" value={config.variant ?? 'holdem'} onChange={e => update('variant', e.target.value as 'holdem' | 'omaha')}>
+        <option value="holdem">Texas Hold’em</option>
+        <option value="omaha">Omaha (4 hole cards)</option>
+      </select>
       <label htmlFor="table-seats">Seats</label>
       <select id="table-seats" value={config.maxPlayers} onChange={e => update('maxPlayers', Number(e.target.value))}>
         {Array.from({length: 9}, (_, i) => <option key={i + 2}>{i + 2}</option>)}

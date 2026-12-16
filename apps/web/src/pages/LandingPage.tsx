@@ -5,6 +5,7 @@ import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.
 import { HandReplaySheet } from '../components/HandReplaySheet.js';
 import { SpectatorSheet } from '../components/SpectatorSheet.js';
 import { ClubsSheet } from '../components/ClubsSheet.js';
+import { TournamentsSheet } from '../components/TournamentsSheet.js';
 import type { Socket } from 'socket.io-client';
 import { FriendsSheet } from '../components/FriendsSheet.js';
 import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -223,7 +224,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial' | 'inbox' | 'device'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'tournaments' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial' | 'inbox' | 'device'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -328,6 +329,9 @@ export function LandingPage(props: LandingProps) {
       {section === 'tables' && props.clubsSocket && <section className="club-profile"><h2>Private clubs</h2>
         <button className="club-button" onClick={() => start(() => setPanel('clubs'))}>Open clubs</button>
       </section>}
+      {section === 'tables' && props.clubsSocket && <section className="club-profile"><h2>Private tournaments</h2>
+        <button className="club-button-secondary" onClick={() => start(() => setPanel('tournaments'))}>Open tournaments</button>
+      </section>}
       {section === 'profile' && <>
         {props.statisticsAvailable && <section className="club-profile"><h2>Statistics</h2>
           <button className="club-button" onClick={() => start(() => setPanel('statistics'))}>View statistics</button>
@@ -374,6 +378,7 @@ export function LandingPage(props: LandingProps) {
     {panel === 'statistics' && <PlayerStatistics load={props.loadActivity} onClose={() => setPanel(undefined)} />}
     {panel === 'spectate' && watch && props.spectatorSocket && <SpectatorSheet socket={props.spectatorSocket}
       invitation={{ code: watch[1], token: watch[2] }} onClose={() => setPanel(undefined)}/>}
+    {panel === 'tournaments' && props.clubsSocket && <TournamentsSheet socket={props.clubsSocket} myPlayerId={props.guestId} onClose={() => setPanel(undefined)}/>}
     {panel === 'clubs' && props.clubsSocket && <ClubsSheet socket={props.clubsSocket}
       initialInvitation={new URLSearchParams(location.search).get('club') ?? ''}
       onCreateTable={props.activeTable ? undefined : id => { setPanel(undefined); props.onCreateClubTable?.(id); }}
