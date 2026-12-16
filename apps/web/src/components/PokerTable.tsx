@@ -114,7 +114,7 @@ export function PokerTable({
         </button>
       </div>
     </header>
-    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mobile={mobile} onInspect={mobile ? player => setInspectedId(player.id) : undefined}/>
+    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
     <footer className="table-actions" data-complete={complete}>
       {mobile && !complete && actingPlayer && <div className="table-waiting">
         <span role={actionPending ? 'status' : undefined}>{actionPending ? 'Sending action…' : actingPlayer.id === myPlayerId ? 'Your turn' : `${actingPlayer.name} to act`}</span>
@@ -171,6 +171,17 @@ export function PokerTable({
         <div><dt>Status</dt><dd>{inspected.hasFolded ? 'Folded' : inspected.isAllIn ? 'All-in' :
           !inspected.isConnected ? 'Disconnected' : inspected.isTurn ? 'To act' : 'At table'}</dd></div>
       </dl>
+      {participantAudio && !inspected.isBot && inspected.id !== myPlayerId && (
+        <div className="club-actions">
+          <button
+            type="button"
+            className="club-button"
+            onClick={() => participantAudio.toggle(inspected.id)}
+          >
+            {participantAudio.muted[inspected.id] ? 'Unmute voice' : 'Mute voice'}
+          </button>
+        </div>
+      )}
     </Sheet>}
     {panel === 'players' && <Sheet title="Players" onClose={close}>
       <ul className="club-roster">{gameState.players.map(player =>

@@ -1,5 +1,5 @@
 import { useMemo, useRef, type CSSProperties } from 'react';
-import { Bot, WifiOff } from 'lucide-react';
+import { Bot, VolumeX, WifiOff } from 'lucide-react';
 import { formatChips, type Card, type GamePublicState, type PlayerPublicState } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
 import { calculateHandEquity } from '../../utils/handEquityCalculator.js';
@@ -19,8 +19,8 @@ function includesCard(cards: Card[], target: Card) {
   return cards.some(card => card.suit === target.suit && card.rank === target.rank);
 }
 
-function Seat({ player, game, local, talking, onInspect }: {
-  player: PlayerPublicState; game: GamePublicState; local?: boolean; talking: boolean; onInspect?: () => void;
+function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
+  player: PlayerPublicState; game: GamePublicState; local?: boolean; talking: boolean; locallyMuted?: boolean; onInspect?: () => void;
 }) {
   const { seatIndex, hasFolded, isAllIn, isConnected, currentBet, isTurn } = player;
   const blind = seatIndex === game.bigBlindSeat ? 'BB' : seatIndex === game.smallBlindSeat ? 'SB' : '';
@@ -36,6 +36,7 @@ function Seat({ player, game, local, talking, onInspect }: {
       <span className="felt-avatar" data-speaking={talking} aria-hidden="true">{player.isBot ? <Bot size={15}/> : avatar}</span>
       <span className="felt-name" title={player.name}>{local ? 'You' : player.name}<small>{formatChips(player.chips)}</small></span>
       {!isConnected && <span aria-label="Disconnected"><WifiOff size={13}/></span>}
+      {locallyMuted && <span aria-label="Voice muted" title="Voice muted"><VolumeX size={13}/></span>}
       {talking && <span className="voice-sr-only">Speaking</span>}
     </span>
     <span className="felt-seat-detail">
@@ -48,8 +49,8 @@ function Seat({ player, game, local, talking, onInspect }: {
   </SeatElement>;
 }
 
-export function TableArena({ game, myPlayerId, speakingPeers, mobile, onInspect }: {
-  game: GamePublicState; myPlayerId: string; speakingPeers: Record<string, boolean>; mobile?: boolean; onInspect?: (player: PlayerPublicState) => void;
+export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, mobile, onInspect }: {
+  game: GamePublicState; myPlayerId: string; speakingPeers: Record<string, boolean>; mutedPeers?: Record<string, boolean>; mobile?: boolean; onInspect?: (player: PlayerPublicState) => void;
 }) {
   const me = game.players.find(player => player.id === myPlayerId);
   const ordered = game.players.filter(player => player.id !== myPlayerId)
@@ -94,7 +95,7 @@ export function TableArena({ game, myPlayerId, speakingPeers, mobile, onInspect 
             '--mobile-seat-y': mobileRow >= 3 ? mobileRow + 1 : mobileRow,
             '--mobile-seat-span': mobileRow === 1 ? topSpan : mobileRow === 4 ? 3 : 4,
           } as CSSProperties}>
-            <Seat player={player} game={game} talking={Boolean(speakingPeers[player.id])} onInspect={onInspect && (() => onInspect(player))}/>
+            <Seat player={player} game={game} talking={Boolean(speakingPeers[player.id])} locallyMuted={Boolean(mutedPeers[player.id])} onInspect={onInspect && (() => onInspect(player))}/>
             {cards.length > 0 && <div className="felt-reveal" data-hidden={!reveal}>{cards.map((card, index) => <CardView key={index} card={card} size="xs" isDimmed={player.hasFolded} isHighlighted={!('hidden' in card) && includesCard(winningCards,card)}/>)}</div>}
           </div>;
         })}
