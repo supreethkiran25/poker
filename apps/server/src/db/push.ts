@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { Storage } from './postgres.js';
 
 export interface PushSubscriptionInput {
