@@ -99,8 +99,15 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
-  const [locallyMuted, setLocallyMuted] = useState<Record<string, boolean>>({});
-  const locallyMutedRef = useRef<Record<string, boolean>>({});
+  const muteStorageKey = roomCode ? `pokercircle_muted_${roomCode}` : null;
+  const [locallyMuted, setLocallyMuted] = useState<Record<string, boolean>>(() => {
+    if (!muteStorageKey) return {};
+    try {
+      const raw = sessionStorage.getItem(muteStorageKey);
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  });
+  const locallyMutedRef = useRef<Record<string, boolean>>(locallyMuted);
   const captureGeneration = useRef(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [speakingPeers, setSpeakingPeers] = useState<Record<string, boolean>>({});
@@ -173,6 +180,9 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
     const next = { ...locallyMutedRef.current, [playerId]: muted };
     locallyMutedRef.current = next;
     setLocallyMuted(next);
+    if (roomCodeRef.current) {
+      try { sessionStorage.setItem(`pokercircle_muted_${roomCodeRef.current}`, JSON.stringify(next)); } catch {}
+    }
     for (const peer of peersRef.current.values()) {
       if (peer.playerId === playerId) peer.audioEl.muted = muted;
     }
@@ -785,10 +795,20 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
 
   // Clean up when leaving room
   useEffect(() => {
+    const key = roomCode ? `pokercircle_muted_${roomCode}` : null;
+    if (key) {
+      try {
+        const raw = sessionStorage.getItem(key);
+        const parsed = raw ? JSON.parse(raw) : {};
+        locallyMutedRef.current = parsed;
+        setLocallyMuted(parsed);
+      } catch {
+        locallyMutedRef.current = {};
+        setLocallyMuted({});
+      }
+    }
     return () => {
       cleanup();
-      locallyMutedRef.current = {};
-      setLocallyMuted({});
     };
   }, [roomCode, cleanup]);
 

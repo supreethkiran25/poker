@@ -816,7 +816,6 @@ export function registerSocketHandlers(io: Server): void {
         if (change.action === 'transfer') {
           if (!room.transferHost(target.id)) return reply({ error: 'Host can only be transferred to a connected guest.' });
         } else {
-          if (room.engine.isHandInProgress()) return reply({ error: 'Wait until the hand ends before removing a guest.' });
           room.removePlayer(target.id, true);
           room.removedGuests.add(target.id);
           const peer = target.socketId ? io.sockets.sockets.get(target.socketId) : undefined;
@@ -824,7 +823,7 @@ export function registerSocketHandlers(io: Server): void {
             peer.leave(`room:${room.code}`);
             peer.leave(`voice:${room.code}`);
             peer.to(`voice:${room.code}`).emit('voice:peer-left', { playerId: target.id, socketId: peer.id });
-            peer.emit('room:left');
+            peer.emit('room:left', { reason: 'You were removed from the table by the host.' });
           }
           io.to(`wallet:${target.id}`).emit('wallet:balance', { chips: balance(target.id) });
         }

@@ -249,9 +249,12 @@ export function useSocket() {
     };
     socket.on('room:created', acceptRoom);
     socket.on('room:joined', acceptRoom);
-    socket.on('room:left', () => {
+    socket.on('room:left', (payload?: { reason?: string }) => {
       finishRequest();
       clearRoom();
+      if (payload?.reason) {
+        setErrorNotification(payload.reason);
+      }
       const pendingInvite = sessionStorage.getItem('pokercircle_pending_invite');
       sessionStorage.removeItem('pokercircle_pending_invite');
       window.history.replaceState({}, '', pendingInvite || (isMobileLayout() ? tableReturnPath() : '/'));
