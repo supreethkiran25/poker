@@ -1,3 +1,4 @@
+import { changeFriendship, friendsSnapshot } from '../db/social.js';
 import { CONFIG } from '../config.js';
 import { z } from 'zod';
 import type { Server, Socket } from 'socket.io';
@@ -131,6 +132,7 @@ export function registerSocketHandlers(io: Server): void {
     const reactionTimes: number[] = [];
     const signalTimes: number[] = [];
 
+    const friendChanges: number[] = [];
     function allowMessage(times: number[], limit: number): boolean {
       const now = Date.now();
       while (times.length && now - times[0] >= 3000) times.shift();
@@ -218,6 +220,25 @@ export function registerSocketHandlers(io: Server): void {
       reply({ hands: getPlayerHands(playerId), sessions: getPlayerSessions(playerId), credits: walletActivity(playerId) });
     });
 
+    socket.on('friends:list', (reply: unknown) => {
+      if (!CONFIG.SOCIAL_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ error: 'Please wait before refreshing.' });
+      reply(friendsSnapshot(sessionData.player.playerId));
+    });
+
+    socket.on('friends:change', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.SOCIAL_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!allowMessage(friendChanges, 4)) return reply({ error: 'Please wait before trying again.' });
+      const input = z.object({
+        code: z.string().trim().toUpperCase().regex(/^[A-F0-9]{12}$/),
+        action: z.enum(['request', 'accept', 'decline', 'remove', 'block', 'unblock']),
+      }).safeParse(payload);
+      if (!input.success) return reply({ error: 'Enter a valid friend code.' });
+      const playerId = sessionData.player.playerId;
+      const error = changeFriendship(playerId, input.data.code, input.data.action);
+      reply(error ? { error } : friendsSnapshot(playerId));
+    });
+
     function roomSnapshot(room: Room) {
       return {
         roomCode: room.code,
@@ -260,7 +281,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);

@@ -170,6 +170,7 @@ export function App() {
       onOpenCreate={() => setPanel('create')} onOpenJoin={() => setPanel('join')}
       onReconnect={game.reconnect} onRecoverGuest={game.recoverGuest} onStartNewGuest={() => { setGuestReady(false); game.startNewGuest(); }}
       guestReady={guestReady} onGuestReady={enterGuest} inviteCode={roomState ? '' : inviteCode}
+      friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined}
       activeTable={roomState ? {
         title: game.practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`,
         resume: () => {

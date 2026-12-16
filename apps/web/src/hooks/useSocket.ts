@@ -45,6 +45,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [socialAvailable, setSocialAvailable] = useState(false);
   const [voiceAvailable, setVoiceAvailable] = useState<boolean>();
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [practice, setPractice] = useState(false);
@@ -166,7 +167,8 @@ export function useSocket() {
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean }) => {
+      if (typeof data.socialAvailable === "boolean") setSocialAvailable(data.socialAvailable);
       if (typeof data.voiceAvailable === 'boolean') setVoiceAvailable(data.voiceAvailable);
       setPlayerId(data.playerId);
       setSessionToken(data.sessionToken);
@@ -616,6 +618,7 @@ export function useSocket() {
     loadActivity,
     submitFeedback,
     voiceAvailable,
+    socialAvailable,
     updateProfile,
     playerId,
     sessionToken,
