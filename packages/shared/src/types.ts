@@ -498,3 +498,17 @@ export interface SpectatorHand {
   board: Card[];
   payouts: { name: string; amount: number }[];
 }
+
+export interface HandReplayStep {
+  phase: GamePhase;
+  board: Card[];
+  pot: number;
+  action?: { name: string; type: ActionType | 'leave'; amount?: number };
+}
+
+export interface HandReplayData {
+  number: number;
+  steps: HandReplayStep[];
+  showdown: { name: string; cards: Card[]; handRank: string }[];
+  payouts: { name: string; amount: number }[];
+}

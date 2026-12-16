@@ -169,6 +169,7 @@ export function App() {
       pending={game.roomRequest} error={game.errorNotification}
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
+      replaySocket={game.replayAvailable ? game.socket ?? undefined : undefined}
       spectatorSocket={game.spectatorsAvailable ? game.socket ?? undefined : undefined}
       clubsSocket={game.clubsAvailable ? game.socket ?? undefined : undefined}
       onCreateClubTable={clubId => { setCreateClubId(clubId); setPanel('create'); }}

@@ -3,6 +3,7 @@ import type {
   GamePhase,
   GamePublicState,
   HandResult,
+  HandReplayStep,
   PlayerPublicState,
   RoomConfig,
   ActionType,
@@ -56,6 +57,7 @@ export class PokerEngine {
   private phase: GamePhase = 'WAITING_FOR_PLAYERS';
   private communityCards: Card[] = [];
   private pot: number = 0;
+  private replaySteps: HandReplayStep[] = [];
   private sidePots: SidePot[] = [];
   private currentTableBet: number = 0;
   private minRaise: number = 0;
@@ -195,6 +197,7 @@ export class PokerEngine {
       if (next) this.setHost(next.id);
     }
     if (playing) {
+      this.recordReplayStep({ name: player.name, type: 'leave' });
       this.updatePotsPreview();
       const contenders = this.players.filter(seat => seat && !seat.hasFolded);
       if (contenders.length === 1) this.handleEarlyFoldWin(contenders[0]!);
@@ -246,6 +249,7 @@ export class PokerEngine {
 
     this.handNumber++;
     this.phase = 'STARTING';
+    this.replaySteps = [];
     this.deck.reset();
     this.deck.shuffle();
     this.communityCards = [];
@@ -308,6 +312,7 @@ export class PokerEngine {
     this.lastRaiseDiff = this.config.bigBlind;
 
     this.phase = 'PREFLOP';
+    this.recordReplayStep();
     this.activeSeatIndex = positions.firstToActPreflop;
 
     // In preflop, BB hasn't acted yet despite posting
@@ -425,6 +430,7 @@ export class PokerEngine {
       }
     }
 
+    this.recordReplayStep({ name: player.name, type: action.type, amount: player.lastAction?.amount });
     // Re-calculate side pots preview
     this.updatePotsPreview();
 
@@ -437,6 +443,15 @@ export class PokerEngine {
 
     this.continueBetting(true);
     return { success: true };
+  }
+
+  private recordReplayStep(action?: HandReplayStep['action']): void {
+    if (this.replaySteps.length > 2048) return;
+    this.replaySteps.push({ phase: this.phase, pot: this.pot, board: [...this.communityCards], action });
+  }
+
+  public getReplaySteps(): HandReplayStep[] {
+    return this.replaySteps.length > 2048 ? [] : this.replaySteps.slice();
   }
 
   private raiseIsOpen(player: InternalPlayer): boolean {
@@ -537,6 +552,8 @@ export class PokerEngine {
       this.handleShowdown();
       return;
     }
+
+    this.recordReplayStep();
 
     // If 0 or 1 player can act (e.g. all-in runout), fast forward to next street
     if (canActCount <= 1) {

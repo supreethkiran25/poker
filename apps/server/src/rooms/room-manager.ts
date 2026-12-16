@@ -18,7 +18,7 @@ import {
 } from '@poker/shared';
 import { PokerEngine, decideBotAction } from '@poker/poker-engine';
 import { checkpointSeats, settleSeat, transaction } from '../db/wallet.js';
-import { recordHandHistory, recordHandParticipants } from '../db/database.js';
+import { recordHandHistory, recordHandParticipants, saveHandReplay } from '../db/database.js';
 
 export function generateRoomCode(): string {
   // 5 random numbers e.g. "48201"
@@ -514,6 +514,21 @@ export class Room {
           state.lastHandResult.showdownHands
         );
         recordHandParticipants(handId, this.handParticipants, this.code, this.isPractice);
+        if (CONFIG.REPLAY_ENABLED) {
+          const steps = this.engine.getReplaySteps();
+          const result = state.lastHandResult;
+          if (steps.length) saveHandReplay(handId, {
+            number: state.handNumber, steps,
+            showdown: result.showdownHands.map(hand => ({
+              name: state.players.find(player => player.id === hand.playerId)?.name ?? 'Player',
+              cards: hand.cards, handRank: hand.handRank,
+            })),
+            payouts: result.winners.map(winner => ({
+              name: winner.playerName ?? state.players.find(player => player.id === winner.playerId)?.name ?? 'Player',
+              amount: winner.amount,
+            })),
+          });
+        }
       }
 
       if (!this.isPractice) {

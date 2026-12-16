@@ -7,7 +7,7 @@ import { migrateClubs } from './clubs.js';
 import { migrateSocial } from './social.js';
 import { CONFIG } from '../config.js';
 import { openPostgres, type Storage } from './postgres.js';
-import type { HandResult, Card } from '@poker/shared';
+import type { HandReplayData, HandResult, Card } from '@poker/shared';
 
 let db: Storage | null = null;
 export const usesPostgres = Boolean(process.env.DATABASE_URL);
@@ -101,6 +101,11 @@ function initDatabase(database: Storage): void {
       winners TEXT NOT NULL,
       showdown_hands TEXT DEFAULT '[]',
       created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hand_replays (
+      hand_id TEXT PRIMARY KEY REFERENCES hands(id),
+      data TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS player_stats (
@@ -250,9 +255,23 @@ export function recordHandParticipants(handId: string, playerIds: string[], room
   for (const playerId of playerIds) insert.run(handId, playerId, roomCode, Number(practice));
 }
 
+export function saveHandReplay(handId: string, data: HandReplayData) {
+  getDatabase().prepare('INSERT INTO hand_replays (hand_id, data) VALUES (?, ?) ON CONFLICT DO NOTHING')
+    .run(handId, JSON.stringify(data));
+}
+
+export function getHandReplay(playerId: string, handId: string): HandReplayData | undefined {
+  const row = getDatabase().prepare(`
+    SELECT replay.data FROM hand_replays replay JOIN hand_participants participant ON participant.hand_id = replay.hand_id
+    WHERE replay.hand_id = ? AND participant.player_id = ?
+  `).get(handId, playerId);
+  return row ? JSON.parse(String(row.data)) as HandReplayData : undefined;
+}
+
 export function getPlayerHands(playerId: string) {
   return getDatabase().prepare(`
-    SELECT h.id, h.room_id, h.hand_number, h.total_pot, h.created_at, p.room_code, p.practice
+    SELECT h.id, h.room_id, h.hand_number, h.total_pot, h.created_at, p.room_code, p.practice,
+      CASE WHEN EXISTS (SELECT 1 FROM hand_replays r WHERE r.hand_id = h.id) THEN 1 ELSE 0 END AS replay_available
     FROM hand_participants p JOIN hands h ON p.hand_id = h.id
     WHERE p.player_id = ? ORDER BY h.created_at DESC LIMIT 20
   `).all(playerId);

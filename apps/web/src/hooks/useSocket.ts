@@ -19,7 +19,7 @@ export type RoomRequest = 'create' | 'join' | 'practice' | 'start' | 'leave';
 export type ConnectionState = 'connecting' | 'restoring' | 'connected' | 'reconnecting' | 'disconnected' | 'inactive' | 'expired';
 export interface Activity {
   sessions: { room_id: string; room_code: string; practice: number; hands: number; last_hand: number }[];
-  hands: { id: string; room_code: string; hand_number: number; total_pot: number; created_at: number; practice: number }[];
+  hands: { id: string; room_code: string; hand_number: number; total_pot: number; created_at: number; practice: number; replay_available?: number }[];
   credits: { id: number; delta: number; reason: string; created_at: number }[];
 }
 
@@ -45,6 +45,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [replayAvailable, setReplayAvailable] = useState(false);
   const [spectatorsAvailable, setSpectatorsAvailable] = useState(false);
   const [clubsAvailable, setClubsAvailable] = useState(false);
   const [socialAvailable, setSocialAvailable] = useState(false);
@@ -169,7 +170,8 @@ export function useSocket() {
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean }) => {
+      if (typeof data.replayAvailable === 'boolean') setReplayAvailable(data.replayAvailable);
       if (typeof data.spectatorsAvailable === 'boolean') setSpectatorsAvailable(data.spectatorsAvailable);
       if (typeof data.clubsAvailable === 'boolean') setClubsAvailable(data.clubsAvailable);
       if (typeof data.socialAvailable === "boolean") setSocialAvailable(data.socialAvailable);
@@ -627,6 +629,7 @@ export function useSocket() {
     socialAvailable,
     clubsAvailable,
     spectatorsAvailable,
+    replayAvailable,
     updateProfile,
     playerId,
     sessionToken,

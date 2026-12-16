@@ -1,3 +1,4 @@
+import { HandReplaySheet } from '../components/HandReplaySheet.js';
 import { SpectatorSheet } from '../components/SpectatorSheet.js';
 import { ClubsSheet } from '../components/ClubsSheet.js';
 import type { Socket } from 'socket.io-client';
@@ -26,6 +27,7 @@ export const guestOnboarded = () => localStorage.getItem('pokercircle_onboarded'
 interface LandingProps {
   friendsSocket?: Socket;
   spectatorSocket?: Socket;
+  replaySocket?: Socket;
   clubsSocket?: Socket;
   onCreateClubTable?: (id: string) => void;
   onOpenGameNight?: (clubId: string, nightId: string, config: RoomConfig) => void;
@@ -109,7 +111,8 @@ function Practice({ onClose, play, enabled, pending, error }: { onClose: () => v
   </form></Sheet>;
 }
 
-function ActivityView({ load, connected }: { load: LandingProps['loadActivity']; connected: boolean }) {
+function ActivityView({ load, connected, replaySocket }: { load: LandingProps['loadActivity']; connected: boolean; replaySocket?: Socket }) {
+  const [selectedHand, setSelectedHand] = useState<string>();
   const [activity, setActivity] = useState<Activity>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -131,8 +134,11 @@ function ActivityView({ load, connected }: { load: LandingProps['loadActivity'];
     {activity.sessions.map(item => <div className="club-record" key={item.room_id}><Spade size={17}/><span>{item.practice ? 'Practice' : `Table ${item.room_code}`}<small>{new Date(item.last_hand).toLocaleDateString()}</small></span><b>{item.hands} {item.hands === 1 ? 'hand' : 'hands'}</b></div>)}
     <h2>Recent hands</h2>
     {hands.length === 0 && <p>No completed hands yet.</p>}
-    {hands.map(hand => <div className="club-record" key={hand.id}><Trophy size={17}/><span>{hand.practice ? 'Practice' : `Table ${hand.room_code}`}<small>Hand {hand.hand_number} · {new Date(hand.created_at).toLocaleDateString()}</small></span><b>{formatChips(hand.total_pot)} pot</b></div>)}
+    {hands.map(hand => <div className="club-record" key={hand.id}><Trophy size={17}/><span>{hand.practice ? 'Practice' : `Table ${hand.room_code}`}<small>Hand {hand.hand_number} · {new Date(hand.created_at).toLocaleDateString()}</small></span><b>{formatChips(hand.total_pot)} pot</b>
+      {replaySocket && hand.replay_available === 1 && <button className="club-button" onClick={() => setSelectedHand(hand.id)}>Replay hand {hand.hand_number}</button>}
+    </div>)}
     <h2>Credit changes</h2>{activity.credits.length === 0 && <p>No credit changes yet.</p>}{activity.credits.map(item => <div className="club-record" key={item.id}><Coins size={17}/><span>{item.reason}<small>{new Date(item.created_at).toLocaleDateString()}</small></span><b>{item.delta > 0 ? '+' : ''}{formatChips(item.delta)}</b></div>)}
+    {selectedHand && replaySocket && <HandReplaySheet socket={replaySocket} handId={selectedHand} onClose={() => setSelectedHand(undefined)}/>}
   </div>;
 }
 
@@ -252,7 +258,7 @@ export function LandingPage(props: LandingProps) {
         {tools}</>}
         {section === 'home' && <button className="club-link club-home-rules" onClick={() => setPanel('rules')}><BookOpen size={16}/> Game rules</button>}
       </>}
-      {section === 'activity' && <ActivityView load={props.loadActivity} connected={connected} />}
+      {section === 'activity' && <ActivityView load={props.loadActivity} connected={connected} replaySocket={props.replaySocket} />}
       {props.friendsSocket && newInvitation && <div className="club-notice" role="status">
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
