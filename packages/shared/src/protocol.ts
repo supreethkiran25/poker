@@ -3,6 +3,7 @@ import { validateVirtualEconomyConfig } from './currency.js';
 
 export const RoomConfigSchema = z.object({
   tableName: z.string().trim().max(32).optional(),
+  variant: z.enum(['holdem', 'omaha']).default('holdem'),
   maxPlayers: z.number().int().min(2).max(10).default(8),
   startingChips: z.number().int().min(0).max(100000000).default(100000),
   smallBlind: z.number().int().min(1).max(500000).default(50),
