@@ -13,8 +13,8 @@ const HAND_RANKINGS = [
   { name: 'High Card', desc: 'Highest card plays if no hand made', example: 'A♠ K♦ 9♣ 7♥ 2♠' },
 ];
 
-export function RulesModal({ onClose }: { onClose: () => void }) {
-  return <Sheet title="Texas Hold’em rules" onClose={onClose}>
+export function RulesModal({ onClose, variant = 'holdem' }: { onClose: () => void; variant?: 'holdem' | 'omaha' }) {
+  return <Sheet title={variant === 'omaha' ? 'Omaha rules' : 'Texas Hold’em rules'} onClose={onClose}>
     <p>Make the best five-card hand from your two private cards and the five community cards, or win when every opponent folds.</p>
     <details className="club-advanced" open><summary>How a hand plays</summary>
       <ol className="club-rule-list">

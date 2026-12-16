@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { CreateRoomSchema } from '@poker/shared';
 import { getDatabase } from '../src/db/database.js';
 import { getPushSubscriptions, removePushSubscription, savePushSubscription } from '../src/db/push.js';
 import {
@@ -39,5 +40,18 @@ describe('V1.0 Push & Private Tournaments persistence', () => {
     expect(details.tournament.status).toBe('FINISHED');
     expect(details.players.find(p => p.player_id === hostId)?.placement).toBe(1);
     expect(details.players.find(p => p.player_id === guestId)?.placement).toBe(2);
+  });
+
+  it('preserves Omaha variant in CreateRoomSchema, defaults to holdem, and rejects unsupported variants', () => {
+    const omaha = CreateRoomSchema.safeParse({ hostName: 'Alice', config: { variant: 'omaha' } });
+    expect(omaha.success).toBe(true);
+    if (omaha.success) expect(omaha.data.config?.variant).toBe('omaha');
+
+    const def = CreateRoomSchema.safeParse({ hostName: 'Alice', config: {} });
+    expect(def.success).toBe(true);
+    if (def.success) expect(def.data.config?.variant).toBe('holdem');
+
+    const bad = CreateRoomSchema.safeParse({ hostName: 'Alice', config: { variant: 'stud' } });
+    expect(bad.success).toBe(false);
   });
 });
