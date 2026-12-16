@@ -25,4 +25,15 @@ test('a completed hand can be replayed from Activity', async ({ page }, testInfo
   await expect(replay.getByRole('heading', { name: 'Settlement' })).toBeVisible();
   const screenshot = await page.screenshot({ path: testInfo.outputPath('replay-mobile.png') });
   await testInfo.attach('Hand replay on mobile', { body: screenshot, contentType: 'image/png' });
+  await replay.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Profile' }).click();
+  await page.getByRole('button', { name: 'View statistics' }).click();
+  const stats = page.getByRole('dialog', { name: 'Player statistics' });
+  await expect(stats.getByText('Hands played')).toBeVisible();
+  await expect(stats.locator('dl > div').filter({ hasText: 'Hands played' }).locator('dd')).toHaveText('1');
+  await expect(stats.getByText('Under 1 min')).toBeVisible();
+  await expect(stats.getByText(/Practice · 1 hand/)).toBeVisible();
+  const statsScreenshot = await page.screenshot({ path: testInfo.outputPath('statistics-mobile.png') });
+  await testInfo.attach('Guest statistics on mobile', { body: statsScreenshot, contentType: 'image/png' });
+
 });

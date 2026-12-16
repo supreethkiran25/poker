@@ -18,7 +18,7 @@ import {
 } from '@poker/shared';
 import { PokerEngine, decideBotAction } from '@poker/poker-engine';
 import { checkpointSeats, settleSeat, transaction } from '../db/wallet.js';
-import { recordHandHistory, recordHandParticipants, saveHandReplay } from '../db/database.js';
+import { recordHandHistory, recordHandParticipants, recordHandPlayTime, saveHandReplay } from '../db/database.js';
 
 export function generateRoomCode(): string {
   // 5 random numbers e.g. "48201"
@@ -56,6 +56,7 @@ export class Room {
   private pendingReturns = new Map<string, number>();
   public onWalletSettled?: (playerId: string) => void;
   private handParticipants: string[] = [];
+  private handStartedAt = 0;
   public totalHandsPlayed: number = 0;
   public biggestPotSeen: number = 0;
   public engine: PokerEngine;
@@ -446,6 +447,7 @@ export class Room {
 
     if (this.engine.isHandInProgress()) throw new Error('The current hand is still in progress.');
     this.handParticipants = [...this.players.values()].filter(player => !player.isBot && (this.engine.getPlayer(player.id)?.chips ?? 0) > 0).map(player => player.id);
+    this.handStartedAt = Date.now();
     this.engine.startHand();
     this.actionRevision++;
     if (this.engine.getPhase() === 'HAND_COMPLETE') this.onHandFinished();
@@ -514,6 +516,7 @@ export class Room {
           state.lastHandResult.showdownHands
         );
         recordHandParticipants(handId, this.handParticipants, this.code, this.isPractice);
+        if (this.handStartedAt) recordHandPlayTime(handId, Date.now() - this.handStartedAt);
         if (CONFIG.REPLAY_ENABLED) {
           const steps = this.engine.getReplaySteps();
           const result = state.lastHandResult;
@@ -762,6 +765,7 @@ export class Room {
     this.clearNextHandTimer();
     this.nextHandReadyPlayers.clear();
     this.handParticipants = [...this.players.values()].filter(player => !player.isBot && (this.engine.getPlayer(player.id)?.chips ?? 0) > 0).map(player => player.id);
+    this.handStartedAt = Date.now();
     this.engine.startHand();
     this.actionRevision++;
     if (this.engine.getPhase() === 'HAND_COMPLETE') this.onHandFinished();

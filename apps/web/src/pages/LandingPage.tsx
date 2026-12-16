@@ -28,6 +28,7 @@ interface LandingProps {
   friendsSocket?: Socket;
   spectatorSocket?: Socket;
   replaySocket?: Socket;
+  statisticsAvailable?: boolean;
   clubsSocket?: Socket;
   onCreateClubTable?: (id: string) => void;
   onOpenGameNight?: (clubId: string, nightId: string, config: RoomConfig) => void;
@@ -142,6 +143,39 @@ function ActivityView({ load, connected, replaySocket }: { load: LandingProps['l
   </div>;
 }
 
+function PlayerStatistics({ load, onClose }: { load: LandingProps['loadActivity']; onClose: () => void }) {
+  const [data, setData] = useState<Activity>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    load().then(result => { if (active) setData(result); }, () => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [load]);
+  const stats = data?.statistics;
+  const minutes = stats ? Math.floor(stats.playingMs / 60000) : 0;
+  return <Sheet title="Player statistics" onClose={onClose}>
+    {failed || (data && !stats) ? <p role="alert">Statistics are unavailable.</p> : !stats ? <p role="status">Loading statistics…</p> : <>
+      <dl className="club-summary-values">
+        <div><dt>Hands played</dt><dd>{stats.hands}</dd></div>
+        <div><dt>Hands won</dt><dd>{stats.won}</dd></div>
+        <div><dt>Tables with completed hands</dt><dd>{stats.tables}</dd></div>
+        <div><dt>Showdowns reached</dt><dd>{stats.showdowns}</dd></div>
+        <div><dt>Showdowns won</dt><dd>{stats.showdownWins}</dd></div>
+        <div><dt>Recorded hand time</dt><dd>{stats.timedHands ? (minutes ? `${minutes} min` : 'Under 1 min') : 'No timed hands yet'}</dd></div>
+      </dl>
+      {stats.timedHands < stats.hands && <p>Hand timing is available for newer hands.</p>}
+      <section className="club-profile"><h2>Showdown hand types</h2>
+        {stats.ranks.length ? <ul>{stats.ranks.map(rank => <li key={rank.name}>{rank.name} · {rank.count}</li>)}</ul> : <p>No showdown hands yet.</p>}
+      </section>
+      <section className="club-profile"><h2>Recent session summaries</h2>
+        {data?.sessions.length ? <ul>{data.sessions.map(session => <li key={session.room_id}>
+          {session.practice ? 'Practice' : `Table ${session.room_code}`} · {session.hands} {session.hands === 1 ? 'hand' : 'hands'} · {new Date(session.last_hand).toLocaleDateString()}
+        </li>)}</ul> : <p>No sessions with completed hands yet.</p>}
+      </section>
+    </>}
+  </Sheet>;
+}
+
 function Preference({ label, setting, changed }: { label: string; setting: string; changed?: (value: boolean) => void }) {
   const [value, setValue] = useState(() => localStorage.getItem(setting) === 'true');
   return <label className="club-toggle club-preference">{label}<input type="checkbox" checked={value} onChange={event => {
@@ -180,7 +214,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -267,6 +301,9 @@ export function LandingPage(props: LandingProps) {
         <button className="club-button" onClick={() => start(() => setPanel('clubs'))}>Open clubs</button>
       </section>}
       {section === 'profile' && <>
+        {props.statisticsAvailable && <section className="club-profile"><h2>Statistics</h2>
+          <button className="club-button" onClick={() => start(() => setPanel('statistics'))}>View statistics</button>
+        </section>}
         <section className="club-profile"><h2>Guest profile</h2>
           {props.activeTable ? <p>Leave your active table to edit your name or avatar.</p> : guestReady ? <GuestForm name={playerName} avatar={avatar} isNew={false} enabled={connected} update={props.updateProfile} done={() => {}} /> : <button className="club-button club-primary" onClick={() => start(() => {})}>Set up guest profile</button>}
         </section>
@@ -283,6 +320,7 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'statistics' && <PlayerStatistics load={props.loadActivity} onClose={() => setPanel(undefined)} />}
     {panel === 'spectate' && watch && props.spectatorSocket && <SpectatorSheet socket={props.spectatorSocket}
       invitation={{ code: watch[1], token: watch[2] }} onClose={() => setPanel(undefined)}/>}
     {panel === 'clubs' && props.clubsSocket && <ClubsSheet socket={props.clubsSocket}

@@ -24,7 +24,7 @@ import {
   type ReactionItem,
 } from '@poker/shared';
 import { balance, fundedRoom, fundSeat, reloadWallet, reverseRebuy, settleSeat, walletActivity } from '../db/wallet.js';
-import { getHandReplay, getPlayerHands, getPlayerSessions, getSession, recordBetaFeedback, revokeGuestCredential, touchGuestSession } from '../db/database.js';
+import { getGuestStatistics, getHandReplay, getPlayerHands, getPlayerSessions, getSession, recordBetaFeedback, revokeGuestCredential, touchGuestSession } from '../db/database.js';
 import { roomManager, type Room } from '../rooms/room-manager.js';
 import { authenticateSession, guestIsInactive, GuestAuthError, type AuthenticatedPlayer } from '../auth/session.js';
 
@@ -222,7 +222,10 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('activity:get', (reply: unknown) => {
       if (!checkRateLimit() || !handshakeComplete || typeof reply !== 'function') return;
       const playerId = sessionData.player.playerId;
-      reply({ hands: getPlayerHands(playerId), sessions: getPlayerSessions(playerId), credits: walletActivity(playerId) });
+      reply({
+        hands: getPlayerHands(playerId), sessions: getPlayerSessions(playerId), credits: walletActivity(playerId),
+        statistics: CONFIG.STATISTICS_ENABLED ? getGuestStatistics(playerId) : undefined,
+      });
     });
 
     socket.on('activity:replay', (payload: unknown, reply: unknown) => {
@@ -417,7 +420,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);

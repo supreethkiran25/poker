@@ -103,6 +103,11 @@ function initDatabase(database: Storage): void {
       created_at BIGINT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS hand_play_time (
+      hand_id TEXT PRIMARY KEY REFERENCES hands(id),
+      duration_ms BIGINT NOT NULL CHECK (duration_ms >= 0)
+    );
+
     CREATE TABLE IF NOT EXISTS hand_replays (
       hand_id TEXT PRIMARY KEY REFERENCES hands(id),
       data TEXT NOT NULL
@@ -275,6 +280,48 @@ export function getPlayerHands(playerId: string) {
     FROM hand_participants p JOIN hands h ON p.hand_id = h.id
     WHERE p.player_id = ? ORDER BY h.created_at DESC LIMIT 20
   `).all(playerId);
+}
+
+export function recordHandPlayTime(handId: string, milliseconds: number) {
+  getDatabase().prepare('INSERT INTO hand_play_time (hand_id, duration_ms) VALUES (?, ?) ON CONFLICT DO NOTHING')
+    .run(handId, Math.max(0, milliseconds));
+}
+
+export function getGuestStatistics(playerId: string) {
+  const rows = getDatabase().prepare(`
+    SELECT hand.room_id, hand.winners, hand.showdown_hands, timing.duration_ms
+    FROM hand_participants participant JOIN hands hand ON hand.id = participant.hand_id
+    LEFT JOIN hand_play_time timing ON timing.hand_id = hand.id
+    WHERE participant.player_id = ?
+  `).all(playerId);
+  let won = 0;
+  let showdowns = 0;
+  let showdownWins = 0;
+  let playingMs = 0;
+  let timedHands = 0;
+  const ranks = new Map<string, number>();
+  const tables = new Set<string>();
+  for (const row of rows) {
+    tables.add(String(row.room_id));
+    const winners: HandResult['winners'] = JSON.parse(String(row.winners));
+    const revealed: HandResult['showdownHands'] = JSON.parse(String(row.showdown_hands ?? '[]'));
+    const didWin = winners.some(winner => winner.playerId === playerId);
+    const showdown = revealed.find(hand => hand.playerId === playerId);
+    if (didWin) won++;
+    if (showdown) {
+      showdowns++;
+      if (didWin) showdownWins++;
+      ranks.set(showdown.handRank, (ranks.get(showdown.handRank) ?? 0) + 1);
+    }
+    if (row.duration_ms != null) {
+      timedHands++;
+      playingMs += Number(row.duration_ms);
+    }
+  }
+  return {
+    hands: rows.length, won, showdowns, showdownWins, playingMs, timedHands,
+    tables: tables.size, ranks: [...ranks].map(([name, count]) => ({ name, count })),
+  };
 }
 
 export function getPlayerSessions(playerId: string) {
