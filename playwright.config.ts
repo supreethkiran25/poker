@@ -15,6 +15,7 @@ export default defineConfig({
       use: { browserName: 'chromium' as const, viewport: { width, height } },
     })),
     { name: 'social', testMatch: ['**/social.spec.ts', '**/spectator.spec.ts'] },
+    { name: 'appearance', testMatch: '**/appearance.spec.ts', use: { viewport: { width: 390, height: 844 } } },
     { name: 'host-controls', testMatch: '**/host-controls.spec.ts' },
     { name: 'presets', testMatch: '**/presets.spec.ts' },
     { name: 'sit-out', testMatch: '**/sit-out.spec.ts' },

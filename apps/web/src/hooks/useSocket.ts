@@ -1,3 +1,4 @@
+import type { Appearance } from '../components/AppearanceSheet.js';
 import { createDraftKeys, joinDraftKeys } from './useMobileDraft.js';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
@@ -49,6 +50,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [appearance, setAppearance] = useState<Appearance | null>();
   const [hostControlsAvailable, setHostControlsAvailable] = useState(false);
   const [presetsAvailable, setPresetsAvailable] = useState(false);
   const [sitOutAvailable, setSitOutAvailable] = useState(false);
@@ -177,6 +179,8 @@ export function useSocket() {
     });
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
+
+    socket.on('appearance:updated', (settings: Appearance | null) => setAppearance(settings));
 
     socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean; statisticsAvailable?: boolean; sitOutAvailable?: boolean; presetsAvailable?: boolean; hostControlsAvailable?: boolean }) => {
       if (typeof data.hostControlsAvailable === 'boolean') setHostControlsAvailable(data.hostControlsAvailable);
@@ -646,6 +650,7 @@ export function useSocket() {
     sitOutAvailable,
     presetsAvailable,
     hostControlsAvailable,
+    appearance,
     updateProfile,
     playerId,
     sessionToken,

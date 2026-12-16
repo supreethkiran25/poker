@@ -1,3 +1,4 @@
+import { appearanceSchema, getAppearance, saveAppearance } from '../db/appearance.js';
 import { deleteTablePreset, saveTablePreset, tablePresets } from '../db/presets.js';
 import { completedSpectatorHand, spectatorInvite } from '../rooms/spectator.js';
 import { createGameNight, gameNightFor, listGameNights, respondToGameNight, setGameNightTable } from '../db/game-nights.js';
@@ -229,6 +230,16 @@ export function registerSocketHandlers(io: Server): void {
       });
     });
 
+    socket.on('appearance:save', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.APPEARANCE_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ ok: false });
+      const parsed = appearanceSchema.safeParse(payload);
+      if (!parsed.success) return reply({ ok: false });
+      saveAppearance(sessionData.player.playerId, parsed.data);
+      io.to(`wallet:${sessionData.player.playerId}`).emit('appearance:updated', parsed.data);
+      reply({ ok: true });
+    });
+
     const presetName = z.string().trim().min(1).max(32);
     const presetCommand = z.discriminatedUnion('action', [
       z.object({ action: z.literal('list') }),
@@ -442,6 +453,7 @@ export function registerSocketHandlers(io: Server): void {
       }
       socket.join(`wallet:${playerId}`);
       socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED, presetsAvailable: CONFIG.PRESETS_ENABLED, hostControlsAvailable: CONFIG.HOST_CONTROLS_ENABLED });
+      if (CONFIG.APPEARANCE_ENABLED) socket.emit('appearance:updated', getAppearance(playerId));
       sendWallet();
       if (room) {
         bindRoom(room);

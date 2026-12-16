@@ -1,3 +1,4 @@
+import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.js';
 import { HandReplaySheet } from '../components/HandReplaySheet.js';
 import { SpectatorSheet } from '../components/SpectatorSheet.js';
 import { ClubsSheet } from '../components/ClubsSheet.js';
@@ -29,6 +30,8 @@ interface LandingProps {
   spectatorSocket?: Socket;
   replaySocket?: Socket;
   statisticsAvailable?: boolean;
+  appearance?: Appearance;
+  saveAppearance: (appearance: Appearance) => Promise<boolean>;
   clubsSocket?: Socket;
   onCreateClubTable?: (id: string) => void;
   onOpenGameNight?: (clubId: string, nightId: string, config: RoomConfig) => void;
@@ -214,7 +217,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -312,7 +315,8 @@ export function LandingPage(props: LandingProps) {
         </section>}
         <section className="club-profile"><h2><Settings2 size={18}/> Preferences</h2>
           <Preference label="Mute game sounds" setting="poker_muted" changed={value => soundManager.setMuted(value)}/>
-          <Preference label="Reduce motion" setting="pokercircle_reduce_motion" changed={value => document.documentElement.classList.toggle('reduce-motion', value)}/>
+          {props.appearance ? <button className="club-button" onClick={() => start(() => setPanel('appearance'))}>Appearance</button> :
+            <Preference label="Reduce motion" setting="pokercircle_reduce_motion" changed={value => document.documentElement.classList.toggle('reduce-motion', value)}/>}
           <Preference label="Mute table chat notifications" setting="pokercircle_mute_chat"/>
           {props.voiceAvailable === false ? <p>Voice chat is unavailable in this beta.</p> : <Preference label="Disable voice chat" setting="pokercircle_disable_voice"/>}
         </section>
@@ -320,6 +324,7 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'appearance' && props.appearance && <AppearanceSheet current={props.appearance} save={props.saveAppearance} onClose={() => setPanel(undefined)} />}
     {panel === 'statistics' && <PlayerStatistics load={props.loadActivity} onClose={() => setPanel(undefined)} />}
     {panel === 'spectate' && watch && props.spectatorSocket && <SpectatorSheet socket={props.spectatorSocket}
       invitation={{ code: watch[1], token: watch[2] }} onClose={() => setPanel(undefined)}/>}

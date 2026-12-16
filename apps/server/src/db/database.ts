@@ -1,3 +1,4 @@
+import { migrateAppearance } from './appearance.js';
 import { migratePresets } from './presets.js';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -127,6 +128,7 @@ function initDatabase(database: Storage): void {
   migrateClubs(database);
   migrateGameNights(database);
   migratePresets(database);
+  migrateAppearance(database);
   if (usesPostgres) {
     database.exec("ALTER TABLE hands ADD COLUMN IF NOT EXISTS showdown_hands TEXT DEFAULT '[]'");
     return;

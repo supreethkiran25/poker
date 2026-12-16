@@ -23,3 +23,5 @@ Sit-out uses the live server seat and adds no database migration. Set `SIT_OUT_E
 The presets migration adds `guest_table_presets` with one row per guest and preset name. It stores the validated room configuration, excluding the guest’s personal stack override. Set `PRESETS_ENABLED=true` to expose presets explicitly. The flag defaults to disabled in production. Disabling it leaves saved configurations intact.
 
 Host controls are scoped to the live private table. Set `HOST_CONTROLS_ENABLED=true` to expose them outside development. A room lock prevents new admission while allowing seated guests to reconnect. A host may transfer the role to a connected guest. Removal is allowed between hands and returns chips through the existing wallet settlement path. Locks and removals expire with the room.
+
+The `guest_appearance` migration stores validated felt, card-back, suit-color, card-size and motion choices by persistent guest ID. Set `APPEARANCE_ENABLED=true` to enable the profile control explicitly. Guests without a saved choice retain the classic appearance.

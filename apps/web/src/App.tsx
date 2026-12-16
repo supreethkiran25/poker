@@ -1,3 +1,4 @@
+import { defaultAppearance } from './components/AppearanceSheet.js';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AlertCircle, WifiOff } from 'lucide-react';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
@@ -19,6 +20,16 @@ const routeInvite = () => location.pathname.startsWith('/room/') ? parseRoomCode
 
 export function App() {
   const game = useSocket();
+  const [legacyReducedMotion] = useState(() => localStorage.getItem('pokercircle_reduce_motion') === 'true');
+  const appearance = game.appearance ?? defaultAppearance;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.felt = appearance.felt;
+    root.dataset.cardBack = appearance.back;
+    root.dataset.fourColor = String(appearance.fourColor);
+    root.dataset.largerCards = String(appearance.largerCards);
+    root.classList.toggle('reduce-motion', game.appearance?.reducedMotion ?? legacyReducedMotion);
+  }, [appearance, game.appearance, legacyReducedMotion]);
   const mobile = useMobileLayout();
   const applyUpdate = useAppUpdate();
   const { roomState, gameState, playerId, connection } = game;
@@ -171,6 +182,11 @@ export function App() {
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
       statisticsAvailable={game.statisticsAvailable}
+      appearance={game.appearance !== undefined ? appearance : undefined}
+      saveAppearance={async settings => {
+        try { return Boolean((await game.socket?.timeout(4000).emitWithAck('appearance:save', settings))?.ok); }
+        catch { return false; }
+      }}
       replaySocket={game.replayAvailable ? game.socket ?? undefined : undefined}
       spectatorSocket={game.spectatorsAvailable ? game.socket ?? undefined : undefined}
       clubsSocket={game.clubsAvailable ? game.socket ?? undefined : undefined}

@@ -211,3 +211,19 @@ dl.club-rule-list { padding-inline-start: 0; }
 .club-hand-history > p { margin: 0 0 12px; }
 
 .chip-range > div { display: flex; justify-content: space-between; color: var(--club-muted); font-size: 12px; }
+
+[data-felt="midnight"] { --optional-felt: #1e3551; --optional-slot: #192c43; }
+[data-felt="burgundy"] { --optional-felt: #542a38; --optional-slot: #442330; }
+[data-felt="charcoal"] { --optional-felt: #333a3c; --optional-slot: #292f31; }
+.appearance-preview { display: flex; gap: 8px; padding: 12px; border-radius: 10px; background: var(--optional-felt, #174637); }
+[data-four-color="true"] .play-card[data-suit="c"] { color: #18613e; }
+[data-four-color="true"] .play-card[data-suit="d"] { color: #1f4e91; }
+[data-card-back="lattice"] .play-card-back {
+  background: repeating-linear-gradient(45deg, #203e4b 0 4px, #45616b 4px 5px);
+  color: #f1e6cc;
+}
+[data-card-back="framed"] .play-card-back {
+  background: #51313c;
+  box-shadow: inset 0 0 0 2px #bda479, inset 0 0 0 4px #51313c;
+  color: #f1e6cc;
+}
