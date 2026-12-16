@@ -425,11 +425,17 @@ export class Room {
     }
   }
 
+  public setSittingOut(playerId: string, sittingOut: boolean): void {
+    this.engine.setSittingOut(playerId, sittingOut);
+    this.nextHandReadyPlayers.delete(playerId);
+  }
+
   public canStartGame(): { canStart: boolean; reason?: string } {
-    if (this.players.size < 2) {
+    const eligible = [...this.players.values()].filter(player => this.engine.isEligibleForNextHand(player.id));
+    if (eligible.length < 2) {
       return { canStart: false, reason: 'Need at least 2 players to start' };
     }
-    const unready = Array.from(this.players.values()).filter((p) => !p.isReady || !p.isConnected);
+    const unready = eligible.filter((p) => !p.isReady || !p.isConnected);
     if (unready.length > 0) {
       return {
         canStart: false,
@@ -446,7 +452,7 @@ export class Room {
     }
 
     if (this.engine.isHandInProgress()) throw new Error('The current hand is still in progress.');
-    this.handParticipants = [...this.players.values()].filter(player => !player.isBot && (this.engine.getPlayer(player.id)?.chips ?? 0) > 0).map(player => player.id);
+    this.handParticipants = [...this.players.values()].filter(player => !player.isBot && this.engine.isEligibleForNextHand(player.id)).map(player => player.id);
     this.handStartedAt = Date.now();
     this.engine.startHand();
     this.actionRevision++;
@@ -604,7 +610,7 @@ export class Room {
     }, 2000);
 
     // Check if at least 2 players have chips to continue
-    const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0);
+    const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
     if (activeWithChips.length >= 2) {
       // Auto-continue to next hand after 8 seconds (gives full 7s auto-fade + 700ms transition time)
       this.nextHandTimerHandle = setTimeout(() => {
@@ -700,7 +706,7 @@ export class Room {
       }
 
       // If waiting at HAND_COMPLETE or WAITING_FOR_PLAYERS and now >= 2 players have chips, schedule auto-deal
-      const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0);
+      const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
       if (activeWithChips.length >= 2 && !this.nextHandTimerHandle) {
         if (this.engine.getPhase() === 'HAND_COMPLETE') {
           this.nextHandTimerHandle = setTimeout(() => {
@@ -741,7 +747,7 @@ export class Room {
     }
 
     // Check if all active players with chips are ready (min 2)
-    const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0);
+    const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
     if (activeWithChips.length >= 2) {
       const allReady = activeWithChips.every((p) => p && this.nextHandReadyPlayers.has(p.id));
       if (allReady && this.engine.getPhase() === 'HAND_COMPLETE') {
@@ -754,7 +760,7 @@ export class Room {
 
   public startNextHand(): { success: boolean; reason?: string } {
     if (this.engine.getPhase() !== 'HAND_COMPLETE') return { success: false, reason: 'The current hand has not completed.' };
-    const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0);
+    const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
     if (activeWithChips.length < 2) {
       return {
         success: false,
@@ -764,7 +770,7 @@ export class Room {
 
     this.clearNextHandTimer();
     this.nextHandReadyPlayers.clear();
-    this.handParticipants = [...this.players.values()].filter(player => !player.isBot && (this.engine.getPlayer(player.id)?.chips ?? 0) > 0).map(player => player.id);
+    this.handParticipants = [...this.players.values()].filter(player => !player.isBot && this.engine.isEligibleForNextHand(player.id)).map(player => player.id);
     this.handStartedAt = Date.now();
     this.engine.startHand();
     this.actionRevision++;

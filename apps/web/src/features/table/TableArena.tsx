@@ -22,7 +22,7 @@ function Seat({ player, game, local, talking }: {
 }) {
   const { seatIndex, hasFolded, isAllIn, isConnected, currentBet, isTurn } = player;
   const blind = seatIndex === game.bigBlindSeat ? 'BB' : seatIndex === game.smallBlindSeat ? 'SB' : '';
-  const action = hasFolded ? 'Folded' : isAllIn ? 'All-in' : player.lastAction?.type;
+  const action = player.sittingOut ? (player.holeCards.length && game.phase !== 'HAND_COMPLETE' ? 'Sits out next hand' : 'Sitting out') : hasFolded ? 'Folded' : isAllIn ? 'All-in' : player.lastAction?.type;
   const winner = game.phase === 'HAND_COMPLETE' ? game.lastHandResult?.winners.find(item => item.playerId === player.id) : undefined;
   const avatar = ['♠', '♥', '♣', '♦', '✦', '●'][Number(player.avatar.match(/^avatar-([1-6])$/)?.[1] ?? 1) - 1];
 

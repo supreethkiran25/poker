@@ -420,7 +420,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);
@@ -1112,6 +1112,14 @@ export function registerSocketHandlers(io: Server): void {
     });
 
     // 13. Ready for Next Hand
+    socket.on('player:sit-out', (value: unknown) => {
+      if (!CONFIG.SIT_OUT_ENABLED || !handshakeComplete || typeof value !== 'boolean' || !checkRateLimit()) return;
+      const room = seatedRoom(sessionData.currentRoomCode);
+      if (!room) return;
+      room.setSittingOut(sessionData.player.playerId, value);
+      broadcastGameState(room);
+    });
+
     socket.on('player:ready-next', (payload: unknown) => {
       if (!checkRateLimit()) return;
       const data = payload as { roomCode?: string; ready: boolean };

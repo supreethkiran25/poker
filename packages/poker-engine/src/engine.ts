@@ -38,6 +38,7 @@ export interface InternalPlayer {
   totalContributed: number;
   holeCards: Card[];
   hasFolded: boolean;
+  sittingOut?: boolean;
   isAllIn: boolean;
   hasActedInRound: boolean;
   isConnected: boolean;
@@ -241,8 +242,18 @@ export class PokerEngine {
   /**
    * Starts a new Texas Hold'em hand.
    */
+  public setSittingOut(id: string, sittingOut: boolean): void {
+    const player = this.getPlayer(id);
+    if (player) player.sittingOut = sittingOut;
+  }
+
+  public isEligibleForNextHand(id: string): boolean {
+    const player = this.getPlayer(id);
+    return Boolean(player && player.chips > 0 && !player.sittingOut);
+  }
+
   public startHand(): void {
-    const eligiblePlayers = this.players.filter((p) => p !== null && p.chips > 0);
+    const eligiblePlayers = this.players.filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
     if (eligiblePlayers.length < 2) {
       throw new Error('Cannot start hand with fewer than 2 players with chips');
     }
@@ -264,7 +275,7 @@ export class PokerEngine {
         p.holeCards = [];
         p.currentBet = 0;
         p.totalContributed = 0;
-        p.hasFolded = p.chips <= 0;
+        p.hasFolded = p.chips <= 0 || Boolean(p.sittingOut);
         p.isAllIn = false;
         p.hasActedInRound = false;
         p.lastAction = null;
@@ -273,7 +284,7 @@ export class PokerEngine {
 
     // Determine positions
     const seatInfos: (SeatInfo | null)[] = this.players.map((p) =>
-      p ? { seatIndex: p.seatIndex, playerId: p.id, hasFolded: p.hasFolded, isAllIn: p.isAllIn, chips: p.chips } : null
+      p && !p.hasFolded ? { seatIndex: p.seatIndex, playerId: p.id, hasFolded: p.hasFolded, isAllIn: p.isAllIn, chips: p.chips } : null
     );
 
     const positions = determinePositions(seatInfos, this.handNumber === 1 ? -1 : this.dealerSeat);
@@ -729,6 +740,7 @@ export class PokerEngine {
         isReady: p.isReady,
         isConnected: p.isConnected,
         hasFolded: p.hasFolded,
+        sittingOut: p.sittingOut,
         isAllIn: p.isAllIn,
         isTurn: this.activeSeatIndex !== null && this.players[this.activeSeatIndex]?.id === p.id,
         holeCards,

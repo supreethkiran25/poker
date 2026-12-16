@@ -361,6 +361,7 @@ export interface PlayerPublicState {
   isReady: boolean;
   isConnected: boolean;
   hasFolded: boolean;
+  sittingOut?: boolean;
   isAllIn: boolean;
   isTurn: boolean;
   holeCards: HoleCardItem[];

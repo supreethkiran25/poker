@@ -196,6 +196,7 @@ export function App() {
         <LobbyView friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined} roomState={roomState} myPlayerId={playerId} {...voiceControls} {...tableControls}
           connected={game.isConnected && online} starting={game.roomRequest === 'start'} onToggleReady={game.toggleReady} onStartGame={game.startGame} /> :
         <PokerTable roomState={roomState} gameState={gameState} myPlayerId={playerId} {...voiceControls} {...tableControls}
+          onSitOut={game.sitOutAvailable && game.isConnected ? value => game.socket?.emit('player:sit-out', value) : undefined}
           practice={game.practice} actionBlocked={game.actionPending || !game.isConnected || !online}
           actionPending={game.actionPending} leaving={game.roomRequest === 'leave'}
           tableAlerts={game.tableAlerts} onAction={game.sendAction} onOpenChat={openChat}

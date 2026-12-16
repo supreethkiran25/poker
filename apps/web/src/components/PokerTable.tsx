@@ -39,6 +39,7 @@ interface PokerTableProps {
   leaving?: boolean;
   actionBlocked?: boolean;
   onRebuyChips?: (amount?: number) => void;
+  onSitOut?: (value: boolean) => void;
   onReadyForNextHand?: (ready: boolean) => void;
   onDealNextHand?: () => void;
   onUpdateConfig?: (config: Partial<RoomConfig>) => void;
@@ -53,7 +54,7 @@ type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebu
 
 export function PokerTable({
   roomState, spectatorSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
-  actionPending, leaving, onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
+  onSitOut, actionPending, leaving, onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
   onDealNextHand, onUpdateConfig, unreadChatCount = 0, onAddBot, onRemoveBot, onFillBots, onClearBots,
   practice = false, actionBlocked = false,
 }: PokerTableProps) {
@@ -120,6 +121,9 @@ export function PokerTable({
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
       {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
       {!practice && <button className="club-button" onClick={() => { setCopyState(''); setPanel('invite'); }}><Share2 size={17}/> Invite friends</button>}
+      {onSitOut && me && <button className="club-button" onClick={() => { onSitOut(!me.sittingOut); close(); }}>
+        {me.sittingOut ? 'Return next hand' : 'Sit out next hand'}
+      </button>}
       {canRebuy && <button className="club-button" onClick={() => setPanel('rebuy')}>Add chips</button>}
       {me?.isHost && onAddBot && <button className="club-button" onClick={() => setPanel('bots')}><Bot size={17}/> Manage bots</button>}
       {isMobileLayout() && <button className="club-button" onClick={() => setPanel('players')}>Players</button>}
