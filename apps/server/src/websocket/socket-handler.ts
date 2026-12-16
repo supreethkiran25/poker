@@ -28,7 +28,8 @@ import {
   type ReactionItem,
 } from '@poker/shared';
 import { balance, fundedRoom, fundSeat, reloadWallet, reverseRebuy, settleSeat, walletActivity } from '../db/wallet.js';
-import { getGuestStatistics, getHandReplay, getPlayerHands, getPlayerSessions, getSession, recordBetaFeedback, revokeGuestCredential, touchGuestSession } from '../db/database.js';
+import { getDatabase, getGuestStatistics, getHandReplay, getPlayerHands, getPlayerSessions, getSession, recordBetaFeedback, revokeGuestCredential, touchGuestSession } from '../db/database.js';
+import { sendPushToPlayer } from '../db/push.js';
 import { roomManager, type Room } from '../rooms/room-manager.js';
 import { authenticateSession, guestIsInactive, GuestAuthError, type AuthenticatedPlayer } from '../auth/session.js';
 
@@ -315,7 +316,15 @@ export function registerSocketHandlers(io: Server): void {
       if (!target.success || !room || room.isPractice) return reply({ error: 'Open a private table to invite a friend.' });
       const invite = createTableInvite(sessionData.player.playerId, target.data, room);
       if (!invite) return reply({ error: 'This guest cannot be invited.' });
-      if (invite.created) io.to(`wallet:${invite.recipient}`).emit('friends:invitation');
+      if (invite.created) {
+        io.to(`wallet:${invite.recipient}`).emit('friends:invitation');
+        void sendPushToPlayer(getDatabase(), invite.recipient, {
+          title: 'Table invitation',
+          body: `${sessionData.player.name} invited you to table ${room.code}`,
+          url: `/room/${room.code}`,
+          tag: `invite:${room.id}`,
+        });
+      }
       reply({ ok: true });
     });
 

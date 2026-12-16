@@ -13,7 +13,7 @@ import type {
   BotDifficulty,
 } from '@poker/shared';
 import { Deck } from './deck.js';
-import { evaluateHand } from './evaluator.js';
+import { evaluateHand, evaluateOmahaHand } from './evaluator.js';
 import { calculatePots, distributePots, type PlayerContribution } from './side-pots.js';
 import {
   determinePositions,
@@ -300,7 +300,8 @@ export class PokerEngine {
     this.bigBlindSeat = positions.bigBlindSeat;
 
     // Deal 2 hole cards to each active player
-    for (let i = 0; i < 2; i++) {
+    const cardsPerPlayer = this.config.variant === 'omaha' ? 4 : 2;
+    for (let i = 0; i < cardsPerPlayer; i++) {
       for (const p of eligiblePlayers) {
         if (p) {
           p.holeCards.push(this.deck.draw());
@@ -645,8 +646,9 @@ export class PokerEngine {
     const showdownHandsList: HandResult['showdownHands'] = [];
 
     for (const p of nonFolded) {
-      const all7 = [...p!.holeCards, ...this.communityCards];
-      const evaluated = evaluateHand(all7);
+      const evaluated = this.config.variant === 'omaha'
+        ? evaluateOmahaHand(p!.holeCards, this.communityCards)
+        : evaluateHand([...p!.holeCards, ...this.communityCards]);
       evaluations.set(p!.id, {
         category: evaluated.category,
         ranks: evaluated.ranks,
