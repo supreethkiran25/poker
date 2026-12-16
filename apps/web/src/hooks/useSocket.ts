@@ -180,6 +180,7 @@ export function useSocket() {
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
+    socket.on('friends:invitation', () => soundManager.playInvitation());
     socket.on('appearance:updated', (settings: Appearance | null) => setAppearance(settings));
 
     socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean; statisticsAvailable?: boolean; sitOutAvailable?: boolean; presetsAvailable?: boolean; hostControlsAvailable?: boolean }) => {
@@ -271,8 +272,10 @@ export function useSocket() {
       const me = state.players.find((p) => p.id === myId);
 
       // Turn alert: Gentle casino chime when action lands on me
-      if (me?.isTurn && !prevIsTurnRef.current) {
+      if (prevState && state.handNumber !== prevState.handNumber && me?.holeCards.length) soundManager.playCardDeal();
+      if (prevState && me?.isTurn && !prevIsTurnRef.current) {
         soundManager.playTurnAlert();
+        soundManager.pulseTurn();
       }
       prevIsTurnRef.current = me?.isTurn ?? false;
 
@@ -314,7 +317,7 @@ export function useSocket() {
 
       // Showdown / Pot award
       if (state.phase === 'HAND_COMPLETE' && prevState?.phase !== 'HAND_COMPLETE' && state.lastHandResult) {
-        soundManager.playWin();
+        soundManager.playPotCollect();
       }
     });
 

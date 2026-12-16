@@ -3,26 +3,50 @@
  * Synthesizes physical acoustic clay poker chips, metallic gold coins,
  * felt sliding, and authentic table interactions using Web Audio API.
  */
+export const soundCategories = ['dealing', 'chips', 'actions', 'turn', 'invitations'] as const;
+export type SoundCategory = typeof soundCategories[number];
+
+const categoryByCue: Record<string, SoundCategory> = {
+  coin: 'chips', callChips: 'chips', raiseChips: 'chips', allIn: 'chips', potCollect: 'chips',
+  check: 'actions', fold: 'actions', win: 'actions', cardDeal: 'dealing', turnAlert: 'turn', invitation: 'invitations',
+};
+
+export function readVolume() {
+  const raw = localStorage.getItem('poker_sound_volume');
+  const value = Number(raw);
+  return raw === null || !Number.isFinite(value) ? 35 : Math.min(100, Math.max(0, value));
+}
+
 class SoundManager {
+  private output?: GainNode;
+  private interacted = false;
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
   private lastSoundTimes: Record<string, number> = {};
 
   constructor() {
+    if (typeof window !== 'undefined') {
+      const activate = () => { this.interacted = true; };
+      window.addEventListener('pointerdown', activate, { once: true });
+      window.addEventListener('keydown', activate, { once: true });
+    }
     this.isMuted = typeof localStorage !== 'undefined' && localStorage.getItem('poker_muted') === 'true';
   }
 
   private init(): AudioContext | null {
-    if (this.isMuted) return null;
+    if (this.isMuted || !this.interacted || document.hidden || readVolume() === 0) return null;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        this.output = this.ctx!.createGain();
+        this.output.connect(this.ctx!.destination);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.output && this.ctx) this.output.gain.setValueAtTime(readVolume() / 100, this.ctx.currentTime);
     return this.ctx;
   }
 
@@ -49,6 +73,8 @@ class SoundManager {
    * Prevents spamming duplicate sounds within a few milliseconds
    */
   private canPlay(key: string, minIntervalMs: number = 80): boolean {
+    const category = categoryByCue[key];
+    if (category && localStorage.getItem(`poker_sound_${category}`) === 'false') return false;
     const now = Date.now();
     const last = this.lastSoundTimes[key] || 0;
     if (now - last < minIntervalMs) return false;
@@ -87,7 +113,7 @@ class SoundManager {
 
     noiseSource.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
+    noiseGain.connect(this.output ?? ctx.destination);
     noiseSource.start(time);
 
     // 2. Tonal body resonance (heavy 14g compression-molded ceramic body)
@@ -102,7 +128,7 @@ class SoundManager {
     oscGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.035);
 
     osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
+    oscGain.connect(this.output ?? ctx.destination);
 
     osc.start(time);
     osc.stop(time + 0.035);
@@ -130,7 +156,7 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t);
       osc.stop(t + 0.22);
@@ -213,7 +239,7 @@ class SoundManager {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.output ?? ctx.destination);
     noise.start(t);
 
     // 2. Torrent of chips falling
@@ -258,7 +284,7 @@ class SoundManager {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t + delay);
       osc.stop(t + delay + 0.055);
@@ -295,7 +321,7 @@ class SoundManager {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.output ?? ctx.destination);
     noise.start(t);
   }
 
@@ -324,7 +350,7 @@ class SoundManager {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.output ?? ctx.destination);
 
     osc.start(t);
     osc.stop(t + 0.12);
@@ -367,7 +393,7 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.08 + 0.35);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t + idx * 0.08);
       osc.stop(t + idx * 0.08 + 0.35);
@@ -377,6 +403,30 @@ class SoundManager {
   /**
    * Hand win / Pot awarded: Celebratory chip sweep and warm major chime
    */
+  public playInvitation(): void {
+    if (!this.canPlay('invitation', 1500)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const start = ctx.currentTime;
+    tone.frequency.value = 420;
+    gain.gain.setValueAtTime(0.08, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+    tone.connect(gain);
+    gain.connect(this.output ?? ctx.destination);
+    tone.start(start);
+    tone.stop(start + 0.12);
+  }
+
+  public pulseTurn(): void {
+    if (!this.interacted || this.isMuted || document.hidden || localStorage.getItem('poker_haptics') !== 'true' ||
+        localStorage.getItem('poker_sound_turn') === 'false' ||
+        document.documentElement.classList.contains('reduce-motion') ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    navigator.vibrate?.(18);
+  }
+
   public playWin(): void {
     if (!this.canPlay('win', 1000)) return;
     const ctx = this.init();
@@ -406,7 +456,7 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12 + idx * 0.09 + 0.38);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t + 0.12 + idx * 0.09);
       osc.stop(t + 0.12 + idx * 0.09 + 0.38);

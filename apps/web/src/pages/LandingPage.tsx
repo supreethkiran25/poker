@@ -1,3 +1,4 @@
+import { SoundSettings } from '../components/SoundSettings.js';
 import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.js';
 import { HandReplaySheet } from '../components/HandReplaySheet.js';
 import { SpectatorSheet } from '../components/SpectatorSheet.js';
@@ -8,7 +9,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'rea
 import { Activity as ActivityIcon, ArrowRight, BookOpen, CircleHelp, Coins, House, LogIn, Plus, Settings2, Spade, Trophy, UserRound } from 'lucide-react';
 import { formatChips, type BotDifficulty, type RoomConfig } from '@poker/shared';
 import type { Activity, ConnectionState, RoomRequest } from '../hooks/useSocket.js';
-import { soundManager } from '../audio/sound-manager.js';
+import { soundCategories, soundManager } from '../audio/sound-manager.js';
 import { useAccountWallet } from '../utils/accountWallet.js';
 import { Sheet } from '../components/ui/Sheet.js';
 import { isMobileLayout, restoreDestinationScroll } from '../utils/mobileNavigation.js';
@@ -217,7 +218,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -314,6 +315,7 @@ export function LandingPage(props: LandingProps) {
           <button className="club-button" onClick={() => start(() => setPanel('friends'))}>Open friends</button>
         </section>}
         <section className="club-profile"><h2><Settings2 size={18}/> Preferences</h2>
+          <button className="club-button" onClick={() => setPanel('sound')}>Sound and haptics</button>
           <Preference label="Mute game sounds" setting="poker_muted" changed={value => soundManager.setMuted(value)}/>
           {props.appearance ? <button className="club-button" onClick={() => start(() => setPanel('appearance'))}>Appearance</button> :
             <Preference label="Reduce motion" setting="pokercircle_reduce_motion" changed={value => document.documentElement.classList.toggle('reduce-motion', value)}/>}
@@ -324,6 +326,7 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'sound' && <SoundSettings onClose={() => setPanel(undefined)} />}
     {panel === 'appearance' && props.appearance && <AppearanceSheet current={props.appearance} save={props.saveAppearance} onClose={() => setPanel(undefined)} />}
     {panel === 'statistics' && <PlayerStatistics load={props.loadActivity} onClose={() => setPanel(undefined)} />}
     {panel === 'spectate' && watch && props.spectatorSocket && <SpectatorSheet socket={props.spectatorSocket}
@@ -348,6 +351,6 @@ export function LandingPage(props: LandingProps) {
     {panel === 'privacy' && <Sheet title="Privacy" onClose={() => setPanel(undefined)}><p>Your browser stores a guest session and local preferences. The server stores your guest profile, credit transactions and completed hand history. Other players at your table can see your display name and avatar.</p><p>Table chat stays in server memory while a table is open. Feedback is stored with your guest identity and app version. Voice, when available, uses your microphone only after you enable it.</p><p>Chips are free, non-redeemable virtual credits. Balances from older browser-only wallets are excluded from the server wallet.</p></Sheet>}
     {panel === 'help' && <Sheet title="Help" onClose={() => setPanel(undefined)}><p>Use the five-digit code to join a private table. Reopen PokerCircle on the same browser to resume your seat after a connection drop.</p><p>To install, look for Install in your browser menu. On iPhone, open Share in Safari and choose Add to Home Screen.</p><p>Build {__APP_VERSION__}</p></Sheet>}
     {panel === 'feedback' && <Feedback onClose={() => setPanel(undefined)} connected={connected} submit={props.submitFeedback}/>}
-    {panel === 'reset' && <Sheet title="Reset local preferences?" onClose={() => setPanel(undefined)}><p>This resets sound, motion, chat and voice preferences on this browser.</p><button className="club-button club-primary" onClick={() => { for (const key of ['poker_muted','pokercircle_reduce_motion','pokercircle_mute_chat','pokercircle_disable_voice']) localStorage.removeItem(key); soundManager.setMuted(false); document.documentElement.classList.remove('reduce-motion'); location.reload(); }}>Reset preferences</button></Sheet>}
+    {panel === 'reset' && <Sheet title="Reset local preferences?" onClose={() => setPanel(undefined)}><p>This resets sound, motion, chat and voice preferences on this browser.</p><button className="club-button club-primary" onClick={() => { for (const key of ['poker_muted','poker_sound_volume','poker_haptics', ...soundCategories.map(category => `poker_sound_${category}`),'pokercircle_reduce_motion','pokercircle_mute_chat','pokercircle_disable_voice']) localStorage.removeItem(key); soundManager.setMuted(false); document.documentElement.classList.remove('reduce-motion'); location.reload(); }}>Reset preferences</button></Sheet>}
   </div>;
 }
