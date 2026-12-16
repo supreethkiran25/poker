@@ -176,7 +176,7 @@ export function App() {
       <div className="app-error" role="alert"><AlertCircle size={17}/>{game.errorNotification || voice.micError}</div>}
     {!roomState && game.isConnected && applyUpdate && <div className="app-connection" role="status">PokerCircle update available <button onClick={applyUpdate}>Update</button></div>}
     {!restoringSeat && <div hidden={Boolean(roomState && !minimized)}><LandingPage
-      playerName={game.playerName} avatar={game.avatar} connection={connection}
+      guestId={playerId} playerName={game.playerName} avatar={game.avatar} connection={connection}
       updateProfile={game.updateProfile} loadActivity={game.loadActivity} submitFeedback={game.submitFeedback} voiceAvailable={game.voiceAvailable}
       pending={game.roomRequest} error={game.errorNotification}
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}

@@ -1,3 +1,4 @@
+import { PracticeGuide } from './PokerTutorial.js';
 import { HostControls } from './HostControls.js';
 import type { Socket } from 'socket.io-client';
 import { SpectatorControls } from './SpectatorSheet.js';
@@ -52,7 +53,7 @@ interface PokerTableProps {
   onClearBots?: () => void;
 }
 
-type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players' | 'host';
+type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players' | 'host' | 'guide';
 
 export function PokerTable({
   roomState, spectatorSocket, hostControlsSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
@@ -121,6 +122,7 @@ export function PokerTable({
           currentBet={gameState.currentBet} smallBlind={roomState.config.smallBlind} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
     </footer>
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
+      {practice && <button className="club-button" onClick={() => setPanel('guide')}>Practice guide</button>}
       {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
       {!practice && <button className="club-button" onClick={() => { setCopyState(''); setPanel('invite'); }}><Share2 size={17}/> Invite friends</button>}
       {!practice && me?.isHost && hostControlsSocket && <button className="club-button" onClick={() => setPanel('host')}>Host controls</button>}

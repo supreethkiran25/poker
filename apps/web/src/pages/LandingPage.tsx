@@ -1,3 +1,4 @@
+import { PokerTutorial } from '../components/PokerTutorial.js';
 import { SoundSettings } from '../components/SoundSettings.js';
 import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.js';
 import { HandReplaySheet } from '../components/HandReplaySheet.js';
@@ -38,6 +39,7 @@ interface LandingProps {
   onOpenGameNight?: (clubId: string, nightId: string, config: RoomConfig) => void;
   onJoinFriendTable?: (code: string) => void;
   playerName: string;
+  guestId: string;
   avatar: string;
   connection: ConnectionState;
   updateProfile: (name: string, avatar: string) => Promise<boolean>;
@@ -218,7 +220,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -301,6 +303,9 @@ export function LandingPage(props: LandingProps) {
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
+      {section === 'home' && !props.activeTable && <section className="club-profile">
+        <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
+      </section>}
       {section === 'tables' && props.clubsSocket && <section className="club-profile"><h2>Private clubs</h2>
         <button className="club-button" onClick={() => start(() => setPanel('clubs'))}>Open clubs</button>
       </section>}
@@ -326,6 +331,11 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'tutorial' && <PokerTutorial playerId={props.guestId} onClose={() => setPanel(undefined)}
+      onPractice={connected && !props.pending ? () => {
+        setPanel(undefined);
+        props.onQuickPlayBots(1, 'easy', 10000);
+      } : undefined}/>}
     {panel === 'sound' && <SoundSettings onClose={() => setPanel(undefined)} />}
     {panel === 'appearance' && props.appearance && <AppearanceSheet current={props.appearance} save={props.saveAppearance} onClose={() => setPanel(undefined)} />}
     {panel === 'statistics' && <PlayerStatistics load={props.loadActivity} onClose={() => setPanel(undefined)} />}
