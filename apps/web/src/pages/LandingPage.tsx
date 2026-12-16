@@ -23,6 +23,7 @@ export const guestOnboarded = () => localStorage.getItem('pokercircle_onboarded'
 
 interface LandingProps {
   friendsSocket?: Socket;
+  onJoinFriendTable?: (code: string) => void;
   playerName: string;
   avatar: string;
   connection: ConnectionState;
@@ -161,6 +162,12 @@ export function LandingPage(props: LandingProps) {
   const { playerName, avatar, connection, guestReady, onGuestReady } = props;
   const { coins, reload100kCoins } = useAccountWallet();
   const [section, setSection] = useState(readSection);
+  const [newInvitation, setNewInvitation] = useState(false);
+  useEffect(() => {
+    const notice = () => setNewInvitation(true);
+    props.friendsSocket?.on('friends:invitation', notice);
+    return () => { props.friendsSocket?.off('friends:invitation', notice); };
+  }, [props.friendsSocket]);
   const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
@@ -234,6 +241,10 @@ export function LandingPage(props: LandingProps) {
         {section === 'home' && <button className="club-link club-home-rules" onClick={() => setPanel('rules')}><BookOpen size={16}/> Game rules</button>}
       </>}
       {section === 'activity' && <ActivityView load={props.loadActivity} connected={connected} />}
+      {props.friendsSocket && newInvitation && <div className="club-notice" role="status">
+        <p>A friend invited you to a table.</p>
+        <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
+      </div>}
       {section === 'profile' && <>
         <section className="club-profile"><h2>Guest profile</h2>
           {props.activeTable ? <p>Leave your active table to edit your name or avatar.</p> : guestReady ? <GuestForm name={playerName} avatar={avatar} isNew={false} enabled={connected} update={props.updateProfile} done={() => {}} /> : <button className="club-button club-primary" onClick={() => start(() => {})}>Set up guest profile</button>}
@@ -252,7 +263,11 @@ export function LandingPage(props: LandingProps) {
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
     {panel === 'friends' && props.friendsSocket && <FriendsSheet socket={props.friendsSocket}
-      initialCode={new URLSearchParams(location.search).get('friend') ?? ''} onClose={() => setPanel(undefined)}/>}
+      initialCode={new URLSearchParams(location.search).get('friend') ?? ''}
+      tableOpen={Boolean(props.activeTable)} onJoin={props.activeTable ? undefined : code => {
+        props.onJoinFriendTable?.(code);
+        setPanel(undefined);
+      }} onClose={() => setPanel(undefined)}/>}
     {panel === 'practice' && <Practice onClose={() => setPanel(undefined)} play={props.onQuickPlayBots} enabled={connected} pending={props.pending === 'practice'} error={props.error}/>}
     {panel === 'rules' && <Suspense fallback={null}><Rules onClose={() => setPanel(undefined)}/></Suspense>}
     {panel === 'privacy' && <Sheet title="Privacy" onClose={() => setPanel(undefined)}><p>Your browser stores a guest session and local preferences. The server stores your guest profile, credit transactions and completed hand history. Other players at your table can see your display name and avatar.</p><p>Table chat stays in server memory while a table is open. Feedback is stored with your guest identity and app version. Voice, when available, uses your microphone only after you enable it.</p><p>Chips are free, non-redeemable virtual credits. Balances from older browser-only wallets are excluded from the server wallet.</p></Sheet>}

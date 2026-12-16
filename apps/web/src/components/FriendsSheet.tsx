@@ -5,11 +5,11 @@ import { copyInvite } from '../utils/invite.js';
 
 type Guest = { code: string; name: string };
 type Relationship = Guest & { status: 'friend' | 'incoming' | 'outgoing' };
-type Snapshot = { code: string; relationships: Relationship[]; blocked: Guest[] };
+type Snapshot = { invitations: { id: string; name: string }[]; code: string; relationships: Relationship[]; blocked: Guest[] };
 type Reply = Snapshot | { error: string };
 
-export function FriendsSheet({ socket, initialCode, onClose }: {
-  socket: Socket; initialCode: string; onClose: () => void;
+export function FriendsSheet({ socket, initialCode, onClose, tableOpen = false, onJoin }: {
+  socket: Socket; initialCode: string; onClose: () => void; tableOpen?: boolean; onJoin?: (code: string) => void;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [code, setCode] = useState(initialCode);
@@ -33,7 +33,8 @@ export function FriendsSheet({ socket, initialCode, onClose }: {
     }
     refresh();
     socket.on('connect', refresh);
-    return () => { current = false; socket.off('connect', refresh); };
+    socket.on('friends:invitation', refresh);
+    return () => { current = false; socket.off('connect', refresh); socket.off('friends:invitation', refresh); };
   }, [socket]);
 
   async function change(action: string, target: string) {
@@ -46,6 +47,22 @@ export function FriendsSheet({ socket, initialCode, onClose }: {
       if (action === 'request' && !('error' in reply)) setCode('');
     } catch {
       setMessage('Friends could not be updated. Check your connection and retry.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function inviteRequest(event: 'friends:invite' | 'friends:invitation-response', payload: unknown) {
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const reply: Reply | { ok: true } | { roomCode: string } = await socket.timeout(4000).emitWithAck(event, payload);
+      if ('ok' in reply) setMessage('Invitation sent.');
+      else if ('roomCode' in reply) onJoin?.(reply.roomCode);
+      else apply(reply);
+    } catch {
+      setMessage('The invitation could not be updated. Check your connection and retry.');
     } finally {
       setBusy(false);
     }
@@ -65,6 +82,11 @@ export function FriendsSheet({ socket, initialCode, onClose }: {
         <button className="club-button club-primary" disabled={busy}>Send friend request</button>
       </form>
       {message && <p role="status">{message}</p>}
+      {snapshot?.invitations.map(invitation => <section className="club-profile" key={invitation.id}>
+        <strong>{invitation.name} invited you to a table</strong>
+        {onJoin && <button className="club-button" disabled={busy} onClick={() => void inviteRequest('friends:invitation-response', { id: invitation.id, action: 'join' })}>Join invited table</button>}
+        <button className="club-button" disabled={busy} onClick={() => void inviteRequest('friends:invitation-response', { id: invitation.id, action: 'dismiss' })}>Dismiss invitation</button>
+      </section>)}
       {snapshot?.relationships.map(friend => <section className="club-profile" key={friend.code}>
         <strong>{friend.name}</strong>
         <p>{friend.status === 'incoming' ? 'Friend request' : friend.status === 'outgoing' ? 'Request sent' : 'Friend'}</p>
@@ -74,6 +96,8 @@ export function FriendsSheet({ socket, initialCode, onClose }: {
         </> : <button className="club-button" disabled={busy} onClick={() => void change('remove', friend.code)}>
           {friend.status === 'friend' ? 'Remove friend' : 'Cancel request'}
         </button>}
+        {friend.status === 'friend' && tableOpen && <button className="club-button" disabled={busy}
+          onClick={() => void inviteRequest('friends:invite', friend.code)}>Invite to table</button>}
         <button className="club-button" disabled={busy} onClick={() => void change('block', friend.code)}>Block</button>
       </section>)}
       {snapshot?.blocked.map(guest => <section className="club-profile" key={guest.code}>

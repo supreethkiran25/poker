@@ -1,3 +1,5 @@
+import type { Socket } from 'socket.io-client';
+import { FriendsSheet } from './FriendsSheet.js';
 import { useState } from 'react';
 import type { RoomPublicState, BotPersonality, BotDifficulty } from '@poker/shared';
 import { formatChips } from '@poker/shared';
@@ -8,6 +10,7 @@ import { copyInvite, roomInvite } from '../utils/invite.js';
 
 interface LobbyViewProps {
   roomState: RoomPublicState;
+  friendsSocket?: Socket;
   myPlayerId: string;
   isVoiceActive?: boolean;
   voiceUnavailable?: boolean;
@@ -27,10 +30,10 @@ interface LobbyViewProps {
 }
 
 export function LobbyView({
-  roomState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
+  roomState, friendsSocket, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
   onToggleReady, onStartGame, onLeaveRoom, onMinimize, onAddBot, onRemoveBot, onFillBots, onClearBots, connected = true, starting = false,
 }: LobbyViewProps) {
-  const [panel, setPanel] = useState<'invite' | 'bots' | 'leave'>();
+  const [panel, setPanel] = useState<'invite' | 'bots' | 'leave' | 'friends'>();
   const [copied, setCopied] = useState('');
   const me = roomState.players.find(player => player.id === myPlayerId);
   const seats = Array.from({ length: roomState.config.maxPlayers }, (_, i) => roomState.players.find(player => player.seatIndex === i));
@@ -80,8 +83,10 @@ export function LobbyView({
       </section>
     </div>
     {panel === 'bots' && <AddBotModal isOpen roomState={roomState} onClose={() => setPanel(undefined)} onAddBot={onAddBot} onRemoveBot={onRemoveBot} onFillBots={onFillBots} onClearBots={onClearBots}/>}
+    {panel === 'friends' && friendsSocket && <FriendsSheet socket={friendsSocket} tableOpen initialCode="" onClose={() => setPanel('invite')}/>}
     {panel === 'invite' && <Sheet title="Invite friends" onClose={() => setPanel(undefined)}><div className="club-form">
       <label htmlFor="lobby-invite">Invite link</label><input id="lobby-invite" readOnly value={link} onFocus={event => event.target.select()}/>
+      {friendsSocket && <button className="club-button" onClick={() => setPanel('friends')}>Invite a friend</button>}
       <button className="club-button" onClick={() => copy(link, 'Link')}>Copy link</button>
       <button className="club-button" onClick={() => copy(roomState.code, 'Room code')}>Copy room code</button>
       {typeof navigator.share === 'function' && <button className="club-button" onClick={share}>Share invite</button>}

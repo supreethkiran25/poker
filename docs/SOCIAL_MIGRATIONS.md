@@ -5,3 +5,5 @@ Set `SOCIAL_ENABLED=true` on an isolated development or staging backend to expos
 The bootstrap migration creates `guest_friend_codes`, `guest_friendships`, `guest_blocks`, and an index for the second participant in a friendship. It is additive on PostgreSQL and SQLite and leaves existing guest credentials, balances and history intact. Guest codes are assigned on use and are public identifiers. Friendship state is keyed by stable guest identity, so rotating the browser credential or restoring an inactive guest does not change its friend code.
 
 Run the built server against a separate database using `DATABASE_URL`. Use a fresh test database for end-to-end runs and take a snapshot before installing the migration on staging. A rollback can disable the feature flag and leave the new tables in place.
+
+The direct-invitation migration adds `guest_table_invites` and an inbox index. An invitation is scoped to the recipient, sender and live room ID, and expires after 30 minutes. Blocking removes outstanding invitations between the two guests. Joining still uses the regular seat and wallet checks.

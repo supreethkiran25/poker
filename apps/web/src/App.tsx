@@ -171,6 +171,7 @@ export function App() {
       onReconnect={game.reconnect} onRecoverGuest={game.recoverGuest} onStartNewGuest={() => { setGuestReady(false); game.startNewGuest(); }}
       guestReady={guestReady} onGuestReady={enterGuest} inviteCode={roomState ? '' : inviteCode}
       friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined}
+      onJoinFriendTable={code => game.joinRoom(code, game.playerName)}
       activeTable={roomState ? {
         title: game.practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`,
         resume: () => {
@@ -184,7 +185,7 @@ export function App() {
     /></div>}
     {roomState && !minimized && <Suspense fallback={<p className="app-loading" role="status">Loading table…</p>}>
       {(!gameState || gameState.phase === 'WAITING_FOR_PLAYERS') ?
-        <LobbyView roomState={roomState} myPlayerId={playerId} {...voiceControls} {...tableControls}
+        <LobbyView friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined} roomState={roomState} myPlayerId={playerId} {...voiceControls} {...tableControls}
           connected={game.isConnected && online} starting={game.roomRequest === 'start'} onToggleReady={game.toggleReady} onStartGame={game.startGame} /> :
         <PokerTable roomState={roomState} gameState={gameState} myPlayerId={playerId} {...voiceControls} {...tableControls}
           practice={game.practice} actionBlocked={game.actionPending || !game.isConnected || !online}

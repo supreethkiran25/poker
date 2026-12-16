@@ -1,4 +1,4 @@
-import { changeFriendship, friendsSnapshot } from '../db/social.js';
+import { changeFriendship, createTableInvite, dismissTableInvite, friendsSnapshot, readTableInvite } from '../db/social.js';
 import { CONFIG } from '../config.js';
 import { z } from 'zod';
 import type { Server, Socket } from 'socket.io';
@@ -237,6 +237,36 @@ export function registerSocketHandlers(io: Server): void {
       const playerId = sessionData.player.playerId;
       const error = changeFriendship(playerId, input.data.code, input.data.action);
       reply(error ? { error } : friendsSnapshot(playerId));
+    });
+
+    socket.on('friends:invite', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.SOCIAL_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!allowMessage(friendChanges, 4)) return reply({ error: 'Please wait before sending another invitation.' });
+      const target = z.string().regex(/^[A-F0-9]{12}$/).safeParse(payload);
+      const room = seatedRoom(sessionData.currentRoomCode);
+      if (!target.success || !room || room.isPractice) return reply({ error: 'Open a private table to invite a friend.' });
+      const invite = createTableInvite(sessionData.player.playerId, target.data, room);
+      if (!invite) return reply({ error: 'This guest cannot be invited.' });
+      if (invite.created) io.to(`wallet:${invite.recipient}`).emit('friends:invitation');
+      reply({ ok: true });
+    });
+
+    socket.on('friends:invitation-response', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.SOCIAL_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!allowMessage(friendChanges, 4)) return reply({ error: 'Please wait before trying again.' });
+      const input = z.object({ id: z.uuid(), action: z.enum(['join', 'dismiss']) }).safeParse(payload);
+      if (!input.success) return reply({ error: 'Invalid invitation.' });
+      const playerId = sessionData.player.playerId;
+      if (input.data.action === 'dismiss') {
+        dismissTableInvite(playerId, input.data.id);
+        return reply(friendsSnapshot(playerId));
+      }
+      const invite = readTableInvite(playerId, input.data.id);
+      const room = invite && roomManager.getRoomByCode(invite.roomCode);
+      if (!invite || !room || room.id !== invite.roomId || !room.players.has(invite.senderId)) {
+        return reply({ error: 'That table invitation is no longer available.' });
+      }
+      reply({ roomCode: room.code });
     });
 
     function roomSnapshot(room: Room) {
