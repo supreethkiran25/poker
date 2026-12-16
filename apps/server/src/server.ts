@@ -12,6 +12,7 @@ import { CONFIG } from './config.js';
 import { registerSocketHandlers } from './websocket/socket-handler.js';
 import { roomManager } from './rooms/room-manager.js';
 import { getDatabase, getRecentHands, getSession, usesPostgres } from './db/database.js';
+import { removePushSubscription, savePushSubscription } from './db/push.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -45,6 +46,35 @@ const releaseVersion = (() => {
 })();
 
 // Health & Keep-alive endpoint for Render (placed before rate limiting so tab pings are never blocked)
+app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+  const key = process.env.VAPID_PUBLIC_KEY || null;
+  return res.json({ publicKey: key, supported: Boolean(key && process.env.VAPID_PRIVATE_KEY) });
+});
+
+app.post('/api/push/subscribe', (req: Request, res: Response) => {
+  const token = req.headers['x-session-token'] as string | undefined;
+  const session = token ? getSession(token) : null;
+  if (!session) return res.status(401).json({ error: 'Invalid guest session' });
+  const sub = req.body;
+  if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+    return res.status(400).json({ error: 'Invalid push subscription' });
+  }
+  savePushSubscription(getDatabase(), session.player_id, sub);
+  return res.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', (req: Request, res: Response) => {
+  const token = req.headers['x-session-token'] as string | undefined;
+  const session = token ? getSession(token) : null;
+  if (!session) return res.status(401).json({ error: 'Invalid guest session' });
+  const endpoint = req.body?.endpoint;
+  if (typeof endpoint !== 'string' || !endpoint) {
+    return res.status(400).json({ error: 'Missing endpoint' });
+  }
+  removePushSubscription(getDatabase(), session.player_id, endpoint);
+  return res.json({ ok: true });
+});
+
 app.get(['/health', '/api/keep-alive'], (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
   try {

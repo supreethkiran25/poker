@@ -1,3 +1,5 @@
+import { migrateTournaments } from './tournaments.js';
+import { migratePush } from './push.js';
 import { migrateInbox } from './inbox.js';
 import { migrateAppearance } from './appearance.js';
 import { migratePresets } from './presets.js';
@@ -134,6 +136,8 @@ function initDatabase(database: Storage): void {
   migratePresets(database);
   migrateAppearance(database);
   migrateInbox(database);
+  migratePush(database);
+  migrateTournaments(database);
   if (usesPostgres) {
     database.exec("ALTER TABLE hands ADD COLUMN IF NOT EXISTS showdown_hands TEXT DEFAULT '[]'");
     return;

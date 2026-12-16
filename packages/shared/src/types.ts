@@ -36,6 +36,7 @@ export type RoomStatus = 'LOBBY' | 'PLAYING' | 'PAUSED' | 'ENDED';
 
 export interface RoomConfig {
   tableName?: string;
+  variant?: 'holdem' | 'omaha';
   maxPlayers: number;
   startingChips: number;
   smallBlind: number;
@@ -48,6 +49,7 @@ export interface RoomConfig {
 }
 
 export const DEFAULT_ROOM_CONFIG: RoomConfig = {
+  variant: 'holdem',
   maxPlayers: 8,
   startingChips: 100000,
   smallBlind: 50,
