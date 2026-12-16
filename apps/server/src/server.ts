@@ -11,7 +11,8 @@ import { rateLimit } from 'express-rate-limit';
 import { CONFIG } from './config.js';
 import { registerSocketHandlers } from './websocket/socket-handler.js';
 import { roomManager } from './rooms/room-manager.js';
-import { getDatabase, getRecentHands, getSession, usesPostgres } from './db/database.js';
+import { createMigrationToken, getDatabase, getRecentHands, getSession, redeemMigrationToken, saveSession, usesPostgres } from './db/database.js';
+import { randomUUID } from 'node:crypto';
 import { removePushSubscription, savePushSubscription } from './db/push.js';
 
 const app = express();
@@ -46,6 +47,23 @@ const releaseVersion = (() => {
 })();
 
 // Health & Keep-alive endpoint for Render (placed before rate limiting so tab pings are never blocked)
+app.post('/api/auth/migration-token', (req: Request, res: Response) => {
+  const token = req.headers['x-session-token'] as string | undefined;
+  const code = token ? createMigrationToken(token) : null;
+  if (!code) return res.status(401).json({ error: 'Invalid guest session' });
+  return res.json({ code });
+});
+
+app.post('/api/auth/redeem-migration', (req: Request, res: Response) => {
+  const code = req.body?.code;
+  if (typeof code !== 'string' || !code) return res.status(400).json({ error: 'Missing migration code' });
+  const guest = redeemMigrationToken(code);
+  if (!guest) return res.status(401).json({ error: 'Migration code invalid or expired' });
+  const sessionToken = randomUUID();
+  saveSession(sessionToken, guest.playerId, guest.name, guest.avatar);
+  return res.json({ sessionToken, ...guest });
+});
+
 app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
   const key = process.env.VAPID_PUBLIC_KEY || null;
   return res.json({ publicKey: key, supported: Boolean(key && process.env.VAPID_PRIVATE_KEY) });

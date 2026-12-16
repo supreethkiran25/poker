@@ -88,6 +88,14 @@ function initDatabase(database: Storage): void {
       token_digest TEXT PRIMARY KEY,
       revoked_at BIGINT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS migration_tokens (
+      code TEXT PRIMARY KEY,
+      player_id TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      avatar TEXT NOT NULL,
+      expires_at BIGINT NOT NULL,
+      used_at BIGINT
+    );
 
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY,
@@ -221,6 +229,33 @@ export function renewGuestSession(token: string, replacement: string, now = Date
 export function revokeGuestCredential(token: string): void {
   getDatabase().prepare('INSERT OR IGNORE INTO revoked_guest_credentials (token_digest, revoked_at) VALUES (?, ?)')
     .run(tokenDigest(token), Date.now());
+}
+
+export function createMigrationToken(sessionToken: string): string | null {
+  const session = getSession(sessionToken);
+  if (!session) return null;
+  const code = createHash('sha256').update(`${session.player_id}:${Date.now()}:${Math.random()}`).digest('hex');
+  getDatabase().prepare(`
+    INSERT INTO migration_tokens (code, player_id, display_name, avatar, expires_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(code, session.player_id, session.display_name, session.avatar, Date.now() + 5 * 60 * 1000);
+  return code;
+}
+
+export function redeemMigrationToken(code: string): { playerId: string; name: string; avatar: string } | null {
+  const db = getDatabase();
+  const row = db.prepare('SELECT * FROM migration_tokens WHERE code = ?').get(code) as {
+    code: string;
+    player_id: string;
+    display_name: string;
+    avatar: string;
+    expires_at: number;
+    used_at: number | null;
+  } | undefined;
+  if (!row || row.used_at !== null || Number(row.expires_at) < Date.now()) return null;
+  const res = db.prepare('UPDATE migration_tokens SET used_at = ? WHERE code = ? AND used_at IS NULL').run(Date.now(), code);
+  if (Number(res.changes) !== 1) return null;
+  return { playerId: row.player_id, name: row.display_name, avatar: row.avatar };
 }
 
 export function recordHandHistory(
