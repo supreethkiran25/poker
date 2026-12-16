@@ -20,21 +20,25 @@ describe('persistent guest credentials', () => {
     expect(getSession(guest.sessionToken)).toMatchObject({ created_at: start, last_active_at: start + 6 * DAY });
   });
 
-  it('uses a rolling window and refuses normal authentication at seven full idle days', () => {
+  it('automatically reactivates an inactive device after 7, 30, and 90 days without forcing onboarding', () => {
     onDay(0);
-    const guest = authenticateSession();
-    onDay(4);
-    authenticateSession(guest.sessionToken);
-    onDay(9);
-    touchGuestSession(guest.sessionToken);
-    onDay(15);
-    expect(authenticateSession(guest.sessionToken, undefined, undefined, { foreground: false })).toEqual(guest);
-    onDay(16);
-    expect(() => authenticateSession(guest.sessionToken)).toThrow(expect.objectContaining({ code: 'SESSION_INACTIVE' }));
-    expect(getSession(guest.sessionToken)?.last_active_at).toBe(start + 9 * DAY);
+    const guest = authenticateSession(undefined, 'Avery', 'avatar-4');
+    onDay(7);
+    expect(authenticateSession(guest.sessionToken)).toEqual(guest);
+    expect(getSession(guest.sessionToken)?.last_active_at).toBe(start + 7 * DAY);
+    onDay(37);
+    expect(authenticateSession(guest.sessionToken)).toEqual(guest);
+    expect(getSession(guest.sessionToken)?.last_active_at).toBe(start + 37 * DAY);
+    onDay(127);
+    expect(authenticateSession(guest.sessionToken)).toEqual(guest);
+    expect(getSession(guest.sessionToken)).toMatchObject({
+      player_id: guest.playerId,
+      created_at: start,
+      last_active_at: start + 127 * DAY,
+    });
   });
 
-  it('does not count background reconnects and allows an active seat to reconnect', () => {
+  it('allows an active seat to reconnect in the background after 7+ days', () => {
     onDay(0);
     const guest = authenticateSession();
     onDay(6);
@@ -44,7 +48,7 @@ describe('persistent guest credentials', () => {
       foreground: false,
       activeSeat: id => id === guest.playerId,
     })).toEqual(guest);
-    expect(getSession(guest.sessionToken)?.last_active_at).toBe(start);
+    expect(getSession(guest.sessionToken)?.last_active_at).toBe(start + 8 * DAY);
   });
 
   it('rotates the proof while retaining the profile, wallet and original creation date', () => {

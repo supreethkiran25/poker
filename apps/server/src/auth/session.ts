@@ -31,9 +31,6 @@ export function authenticateSession(
 
   let token = sessionToken ?? randomUUID();
   const inactive = existing && guestIsInactive(existing.last_active_at);
-  if (inactive && !options.activeSeat?.(existing.player_id) && !options.recovery) {
-    throw new GuestAuthError('SESSION_INACTIVE');
-  }
 
   const playerId = existing?.player_id ?? randomUUID();
   const name = (!options.recovery && providedName?.trim()) || existing?.display_name || 'Player';
@@ -41,7 +38,7 @@ export function authenticateSession(
   if (options.recovery) {
     token = options.recovery;
     if (token === sessionToken || !renewGuestSession(sessionToken!, token)) throw new GuestAuthError('SESSION_EXPIRED');
-  } else if (!existing || options.foreground !== false || providedName || providedAvatar) {
+  } else if (!existing || inactive || options.foreground !== false || providedName || providedAvatar) {
     saveSession(token, playerId, name, avatar);
   }
   return { playerId, sessionToken: token, name, avatar };

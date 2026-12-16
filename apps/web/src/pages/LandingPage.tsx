@@ -359,7 +359,7 @@ export function LandingPage(props: LandingProps) {
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
     {panel === 'device' && <Sheet title="Guest session details" onClose={() => setPanel(undefined)}>
       <p>{guestReady ? `This browser is using the guest profile ${playerName}.` : 'Set up a guest profile to save your progress.'}</p>
-      <p>Your guest session pauses after seven days of inactivity. Keep this browser’s site data to restore it. Your friend code only lets other guests find you.</p>
+      <p>Your profile is saved to this browser. Devices inactive for seven days are automatically reactivated when you return. Your friend code only lets other guests find you.</p>
       {connection === 'inactive' && <button className="club-button" onClick={props.onRecoverGuest}>Restore guest profile</button>}
     </Sheet>}
     {panel === 'inbox' && <InboxSheet inbox={inbox} onClose={() => setPanel(undefined)}

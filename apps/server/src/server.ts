@@ -11,7 +11,7 @@ import { rateLimit } from 'express-rate-limit';
 import { CONFIG } from './config.js';
 import { registerSocketHandlers } from './websocket/socket-handler.js';
 import { roomManager } from './rooms/room-manager.js';
-import { getDatabase, getRecentHands, getSession } from './db/database.js';
+import { getDatabase, getRecentHands, getSession, usesPostgres } from './db/database.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -55,6 +55,7 @@ app.get(['/health', '/api/keep-alive'], (_req: Request, res: Response) => {
   return res.json({
     status: 'ok',
     build: releaseVersion,
+    storage: usesPostgres ? 'postgres' : 'sqlite',
     timestamp: Date.now(),
     uptime: process.uptime(),
   });

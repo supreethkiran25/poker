@@ -49,15 +49,12 @@ describe('Server Multiplayer & WebSocket Integration', () => {
       const guest = await invite(initial, { name: 'Avery', avatar: 'avatar-3' }, 'auth:success');
       initial.close();
       vi.setSystemTime(Date.now() + GUEST_IDLE_WINDOW);
-      const challenge = await invite(restored, { sessionToken: guest.sessionToken }, 'error:notification');
-      expect(challenge.code).toBe('SESSION_INACTIVE');
       const wallet = new Promise<{ chips: number }>(resolve => restored.once('wallet:balance', resolve));
-      const replacement = randomUUID();
-      const recovered = await invite(restored, { sessionToken: guest.sessionToken, recovery: replacement }, 'auth:success');
-      expect(recovered).toMatchObject({ playerId: guest.playerId, name: 'Avery', avatar: 'avatar-3', sessionToken: replacement });
+      const recovered = await invite(restored, { sessionToken: guest.sessionToken }, 'auth:success');
+      expect(recovered).toMatchObject({ playerId: guest.playerId, name: 'Avery', avatar: 'avatar-3', sessionToken: guest.sessionToken });
       expect(await wallet).toEqual({ chips: 100000 });
       expect(await restored.timeout(3000).emitWithAck('auth:revoke')).toEqual({ ok: true });
-      expect(await invite(restored, { sessionToken: replacement }, 'error:notification')).toMatchObject({ code: 'SESSION_EXPIRED' });
+      expect(await invite(restored, { sessionToken: guest.sessionToken }, 'error:notification')).toMatchObject({ code: 'SESSION_EXPIRED' });
     } finally {
       initial.close();
       restored.close();
