@@ -23,6 +23,8 @@ export default defineConfig({
     { name: 'presets', testMatch: '**/presets.spec.ts' },
     { name: 'sit-out', testMatch: '**/sit-out.spec.ts' },
     { name: 'replay', testMatch: '**/replay.spec.ts', use: { viewport: { width: 390, height: 844 } } },
+    { name: 'voice', testMatch: '**/voice.spec.ts' },
+    { name: 'mobile-table', testMatch: '**/mobile-table.spec.ts', use: { browserName: 'chromium' } },
     ...(['chromium','firefox','webkit'] as const).map(browserName => ({
       name: browserName,
       testMatch: '**/multiplayer.spec.ts',

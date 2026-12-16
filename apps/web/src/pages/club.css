@@ -212,6 +212,19 @@ dl.club-rule-list { padding-inline-start: 0; }
 
 .chip-range > div { display: flex; justify-content: space-between; color: var(--club-muted); font-size: 12px; }
 
+.club-avatar[data-speaking="true"], .felt-avatar[data-speaking="true"] {
+  box-shadow: 0 0 0 2px #8cbba2;
+}
+.voice-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 [data-felt="midnight"] { --optional-felt: #1e3551; --optional-slot: #192c43; }
 [data-felt="burgundy"] { --optional-felt: #542a38; --optional-slot: #442330; }
 [data-felt="charcoal"] { --optional-felt: #333a3c; --optional-slot: #292f31; }

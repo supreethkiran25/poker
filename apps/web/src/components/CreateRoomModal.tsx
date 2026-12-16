@@ -9,6 +9,7 @@ import { Sheet } from './ui/Sheet.js';
 interface Props {
   initialName: string;
   presetsSocket?: Socket;
+  showPresets?: boolean;
   connected: boolean;
   pending?: boolean;
   voiceAvailable?: boolean;
@@ -17,7 +18,7 @@ interface Props {
   onCreate: (name: string, config: RoomConfig, buyIn?: number) => void;
 }
 
-export function CreateRoomModal({ initialName, presetsSocket, connected, pending, voiceAvailable, error, onClose, onCreate }: Props) {
+export function CreateRoomModal({ initialName, presetsSocket, showPresets, connected, pending, voiceAvailable, error, onClose, onCreate }: Props) {
   const { coins } = useAccountWallet();
   const [displayName, setDisplayName] = useState(initialName);
   const [config, setConfig] = useMobileDraft<RoomConfig>(createDraftKeys[0], () => ({ ...DEFAULT_ROOM_CONFIG, maxPlayers: 6, startingChips: Math.min(10000, coins) }));
@@ -92,7 +93,7 @@ export function CreateRoomModal({ initialName, presetsSocket, connected, pending
           ['voiceEnabled','Voice chat'], ['chatEnabled','Text chat'], ['reactionsEnabled','Reactions'],
         ] as const).filter(([key]) => key !== 'voiceEnabled' || voiceAvailable !== false).map(([key,label]) => <label className="club-toggle" key={key}><input type="checkbox" checked={Boolean(config[key])} onChange={e => update(key,e.target.checked)}/>{label}</label>)}
       </div></details>
-      {presetsSocket && <details className="club-advanced"><summary>Table presets</summary>
+      {presetsSocket && <details className="club-advanced" open={showPresets}><summary>Table presets</summary>
         <div className="club-form">
           <label htmlFor="table-preset">Saved preset</label>
           <select id="table-preset" value={presets.some(item => item.name === presetName) ? presetName : ''} onChange={event => {

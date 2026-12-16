@@ -35,7 +35,10 @@ export function App() {
   const { roomState, gameState, playerId, connection } = game;
   const roomCode = roomState?.code;
   const voiceEnabled = roomState?.config.voiceEnabled && localStorage.getItem('pokercircle_disable_voice') !== 'true';
-  const voice = useVoiceChat(game.socket, voiceEnabled && game.voiceAvailable !== false ? roomCode : undefined, game.isConnected);
+  const voiceSupported = window.isSecureContext && typeof RTCPeerConnection === 'function' && Boolean(navigator.mediaDevices?.getUserMedia);
+  const voiceAllowed = Boolean(voiceEnabled && game.voiceAvailable === true && voiceSupported);
+  const voice = useVoiceChat(game.socket, voiceAllowed ? roomCode : undefined, game.isConnected);
+  const [showPresets, setShowPresets] = useState(false);
   const [createClubId, setCreateClubId] = useState<string>();
   const [panel, setPanel] = useState<'create' | 'join'>();
   const [inviteCode, setInviteCode] = useState(routeInvite);
@@ -135,15 +138,20 @@ export function App() {
   };
   const voiceControls = {
     isVoiceActive: voice.isVoiceActive,
-    voiceUnavailable: game.voiceAvailable === false,
+    voiceUnavailable: game.voiceAvailable === false || Boolean(voiceEnabled && !voiceSupported),
+    voiceConnecting: voice.connecting || (voiceAllowed && !game.isConnected),
+    participantAudio: voiceAllowed ? { muted: voice.locallyMuted, toggle: voice.toggleParticipant } : undefined,
     isMuted: voice.isMuted,
     speakingPeers: voice.speakingPeers,
-    onToggleMute: voiceEnabled && game.voiceAvailable !== false && game.isConnected ? voice.toggleMute : undefined,
+    onToggleMute: voiceAllowed ? voice.toggleMute : undefined,
   };
   const tableControls = {
     hostControlsSocket: game.hostControlsAvailable ? game.socket ?? undefined : undefined,
     spectatorSocket: game.spectatorsAvailable ? game.socket ?? undefined : undefined,
-    onLeaveRoom: game.leaveRoom,
+    onLeaveRoom: () => {
+      voice.stopVoice();
+      game.leaveRoom();
+    },
     onMinimize: () => {
       setChatOpen(false);
       setMinimized(true);
@@ -172,11 +180,13 @@ export function App() {
       <WifiOff size={15}/> {online ? (connection === 'connected' ? '' : connectionMessages[connection]) : 'Offline. Reconnecting when you’re back online…'}
       {connection === 'disconnected' && roomCode && <button onClick={game.reconnect}>Reconnect</button>}
     </div>}
-    {(game.errorNotification || voice.micError) && (!panel || voice.micError) &&
-      <div className="app-error" role="alert"><AlertCircle size={17}/>{game.errorNotification || voice.micError}</div>}
+    {(game.errorNotification || voice.micError || voice.connectionError) && (!panel || voice.micError) &&
+      <div className="app-error" role="alert"><AlertCircle size={17}/>{game.errorNotification || voice.micError || 'Voice connection interrupted. Check your network.'}</div>}
     {!roomState && game.isConnected && applyUpdate && <div className="app-connection" role="status">PokerCircle update available <button onClick={applyUpdate}>Update</button></div>}
     {!restoringSeat && <div hidden={Boolean(roomState && !minimized)}><LandingPage
       guestId={playerId} playerName={game.playerName} avatar={game.avatar} connection={connection}
+      friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined}
+      onJoinFriendTable={code => game.joinRoom(code, game.playerName)}
       updateProfile={game.updateProfile} loadActivity={game.loadActivity} submitFeedback={game.submitFeedback} voiceAvailable={game.voiceAvailable}
       pending={game.roomRequest} error={game.errorNotification}
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
@@ -191,13 +201,12 @@ export function App() {
       replaySocket={game.replayAvailable ? game.socket ?? undefined : undefined}
       spectatorSocket={game.spectatorsAvailable ? game.socket ?? undefined : undefined}
       clubsSocket={game.clubsAvailable ? game.socket ?? undefined : undefined}
-      onCreateClubTable={clubId => { setCreateClubId(clubId); setPanel('create'); }}
+      onCreateClubTable={clubId => { setCreateClubId(clubId); setShowPresets(false); setPanel('create'); }}
       onOpenGameNight={(clubId, nightId, config) => game.createRoom(game.playerName, config, undefined, config.startingChips, clubId, nightId)}
-      onOpenCreate={() => { setCreateClubId(undefined); setPanel('create'); }} onOpenJoin={() => setPanel('join')}
+      onOpenPresets={game.presetsAvailable ? () => { setCreateClubId(undefined); setShowPresets(true); setPanel('create'); } : undefined}
+      onOpenCreate={() => { setCreateClubId(undefined); setShowPresets(false); setPanel('create'); }} onOpenJoin={() => setPanel('join')}
       onReconnect={game.reconnect} onRecoverGuest={game.recoverGuest} onStartNewGuest={() => { setGuestReady(false); game.startNewGuest(); }}
       guestReady={guestReady} onGuestReady={enterGuest} inviteCode={roomState ? '' : inviteCode}
-      friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined}
-      onJoinFriendTable={code => game.joinRoom(code, game.playerName)}
       activeTable={roomState ? {
         title: game.practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`,
         resume: () => {
@@ -223,7 +232,7 @@ export function App() {
       {chatEnabled && <ChatAndReactions messages={game.chatMessages} reactions={game.floatingReactions}
         reactionsEnabled={roomState.config.reactionsEnabled} connected={game.isConnected} onSendMessage={game.sendChat} onSendReaction={game.sendReaction} isOpen={chatOpen} onClose={() => setChatOpen(false)} />}
     </Suspense>}
-    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal presetsSocket={game.presetsAvailable ? game.socket ?? undefined : undefined} initialName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'create'} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
+    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal showPresets={showPresets} presetsSocket={game.presetsAvailable ? game.socket ?? undefined : undefined} initialName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'create'} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
       onClose={() => setPanel(undefined)} onCreate={create} /></Suspense>}
     {panel === 'join' && !roomState && <Suspense fallback={null}><JoinTableModal initialCode={inviteCode}
       playerName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'join'} error={game.errorNotification}

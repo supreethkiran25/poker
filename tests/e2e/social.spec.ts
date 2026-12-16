@@ -20,7 +20,7 @@ test('guest friend link, acceptance and local blocking', async ({ browser, baseU
     const alex = await first.newPage();
     const blair = await second.newPage();
 
-    const alexFriends = await openFriends(alex, `${baseURL}/profile`, 'Alex');
+    const alexFriends = await openFriends(alex, `${baseURL}/`, 'Alex');
     const alexCode = await alexFriends.getByText(/^[A-F0-9]{12}$/).textContent();
     const blairFriends = await openFriends(blair, `${baseURL}/profile?friend=${alexCode}`, 'Blair');
     await expect(blairFriends.getByLabel('Friend code', { exact: true })).toHaveValue(alexCode!);

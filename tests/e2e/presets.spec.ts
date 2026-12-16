@@ -12,8 +12,8 @@ test('guest can save and reuse a table preset after a reload', async ({ page }, 
   await form.getByRole('button', { name: 'Save preset' }).click();
   await expect(form.getByLabel('Saved preset')).toHaveValue('Friday');
   await page.reload();
-  await page.getByRole('button', { name: 'Create table', exact: true }).click();
-  await form.getByText('Table presets', { exact: true }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Tables', exact: true }).click();
+  await page.getByRole('button', { name: 'Table presets', exact: true }).click();
   await form.getByLabel('Saved preset').selectOption('Friday');
   await expect(form.getByLabel('Seats', { exact: true })).toHaveValue('4');
   await expect(form.getByLabel('Starting stack')).toHaveValue('15000');

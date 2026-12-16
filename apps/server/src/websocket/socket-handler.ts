@@ -5,6 +5,7 @@ import { completedSpectatorHand, spectatorInvite } from '../rooms/spectator.js';
 import { createGameNight, gameNightFor, listGameNights, respondToGameNight, setGameNightTable } from '../db/game-nights.js';
 import { clubDetails, clubsFor, createClub, isClubMember, joinClub, linkClubTable, manageClub, ownsClub } from '../db/clubs.js';
 import { changeFriendship, createTableInvite, dismissTableInvite, friendsSnapshot, readTableInvite } from '../db/social.js';
+import { createHmac } from 'node:crypto';
 import { CONFIG } from '../config.js';
 import { z } from 'zod';
 import type { Server, Socket } from 'socket.io';
@@ -138,8 +139,8 @@ export function registerSocketHandlers(io: Server): void {
     const chatTimes: number[] = [];
     const reactionTimes: number[] = [];
     const signalTimes: number[] = [];
-
     const friendChanges: number[] = [];
+
     function allowMessage(times: number[], limit: number): boolean {
       const now = Date.now();
       while (times.length && now - times[0] >= 3000) times.shift();
@@ -285,10 +286,12 @@ export function registerSocketHandlers(io: Server): void {
       reply(replay || { error: 'This hand replay is unavailable.' });
     });
 
+    const friendPresence = (id: string) => Boolean(io.sockets.adapter.rooms.get(`wallet:${id}`)?.size);
+
     socket.on('friends:list', (reply: unknown) => {
       if (!CONFIG.SOCIAL_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
       if (!checkRateLimit()) return reply({ error: 'Please wait before refreshing.' });
-      reply(friendsSnapshot(sessionData.player.playerId));
+      reply(friendsSnapshot(sessionData.player.playerId, friendPresence));
     });
 
     socket.on('friends:change', (payload: unknown, reply: unknown) => {
@@ -301,7 +304,7 @@ export function registerSocketHandlers(io: Server): void {
       if (!input.success) return reply({ error: 'Enter a valid friend code.' });
       const playerId = sessionData.player.playerId;
       const error = changeFriendship(playerId, input.data.code, input.data.action);
-      reply(error ? { error } : friendsSnapshot(playerId));
+      reply(error ? { error } : friendsSnapshot(playerId, friendPresence));
     });
 
     socket.on('friends:invite', (payload: unknown, reply: unknown) => {
@@ -324,7 +327,7 @@ export function registerSocketHandlers(io: Server): void {
       const playerId = sessionData.player.playerId;
       if (input.data.action === 'dismiss') {
         dismissTableInvite(playerId, input.data.id);
-        return reply(friendsSnapshot(playerId));
+        return reply(friendsSnapshot(playerId, friendPresence));
       }
       const invite = readTableInvite(playerId, input.data.id);
       const room = invite && roomManager.getRoomByCode(invite.roomCode);
@@ -1053,18 +1056,11 @@ export function registerSocketHandlers(io: Server): void {
       const parsed = voiceRoomSchema.safeParse(payload);
       if (!parsed.success || !checkRateLimit()) return;
       const { roomCode } = parsed.data;
-      if (!seatedRoom(roomCode)?.config.voiceEnabled) return;
+      if (!CONFIG.VOICE_ENABLED || !seatedRoom(roomCode)?.config.voiceEnabled) return;
 
-      // Join voice room
-      socket.join(`voice:${roomCode}`);
-
-      // Notify others in room
-      socket.to(`voice:${roomCode}`).emit('voice:peer-joined', {
-        playerId: sessionData.player.playerId,
-        socketId: socket.id,
-      });
-
-      // Set player ID on socket immediately
+      const channel = `voice:${roomCode}`;
+      const alreadyJoined = socket.rooms.has(channel);
+      socket.join(channel);
       socket.data.playerId = sessionData.player.playerId;
 
       // Send existing peers in this voice room to the joiner
@@ -1079,7 +1075,18 @@ export function registerSocketHandlers(io: Server): void {
           }
         }
       }
-      socket.emit('voice:peers', { peers });
+      const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+      const username = `${expiresAt}:${sessionData.player.playerId}`;
+      const relay = CONFIG.VOICE_TURN_URLS.length && CONFIG.VOICE_TURN_SECRET ? {
+        urls: CONFIG.VOICE_TURN_URLS,
+        username,
+        credential: createHmac('sha1', CONFIG.VOICE_TURN_SECRET).update(username).digest('base64'),
+      } : undefined;
+      socket.emit('voice:peers', { peers, relay });
+      if (!alreadyJoined) socket.to(channel).emit('voice:peer-joined', {
+        playerId: sessionData.player.playerId,
+        socketId: socket.id,
+      });
     });
 
     socket.on('voice:signal', (payload: unknown) => {

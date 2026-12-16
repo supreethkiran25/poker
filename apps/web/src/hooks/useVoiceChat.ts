@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { Socket } from 'socket.io-client';
 
 interface PeerConnection {
+  playerId: string;
   pc: RTCPeerConnection;
   audioEl: HTMLAudioElement;
   candidateQueue: RTCIceCandidateInit[];
@@ -14,25 +15,7 @@ interface PeerConnection {
   disconnectTimer?: ReturnType<typeof setTimeout>;
 }
 
-// Multi-network ICE servers (Google STUN + Cloudflare STUN + Metered OpenRelay TURN for strict NATs / Mobile cellular)
-const ICE_SERVERS: RTCConfiguration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' },
-    { urls: 'stun:openrelay.metered.ca:80' },
-    {
-      urls: [
-        'turn:openrelay.metered.ca:80',
-        'turn:openrelay.metered.ca:443',
-        'turn:openrelay.metered.ca:443?transport=tcp',
-      ],
-      username: 'openrelay',
-      credential: 'openrelay',
-    },
-  ],
-};
+const STUN_SERVER: RTCIceServer = { urls: 'stun:stun.cloudflare.com:3478' };
 
 // In-viewport, non-suspended audio container for WebKit (macOS Safari & iOS Safari)
 // Size 32x32 at opacity 0.05 prevents WebKit from classifying it as "visually idle" or "invisible",
@@ -97,6 +80,11 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [connectionError, setConnectionError] = useState(false);
+  const [locallyMuted, setLocallyMuted] = useState<Record<string, boolean>>({});
+  const locallyMutedRef = useRef<Record<string, boolean>>({});
+  const captureGeneration = useRef(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [speakingPeers, setSpeakingPeers] = useState<Record<string, boolean>>({});
   const [mutedPeers, setMutedPeers] = useState<Record<string, boolean>>({});
@@ -112,20 +100,21 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
   roomCodeRef.current = roomCode;
 
   const localStreamRef = useRef<MediaStream | null>(null);
+  const relayRef = useRef<RTCIceServer>();
   const peersRef = useRef<Map<string, PeerConnection>>(new Map()); // socketId -> PeerConnection
   const analyserRef = useRef<AnalyserNode | null>(null);
   const voiceAudioRef = useRef<AudioContext | null>(null);
   const micRequestRef = useRef(false);
-  const animFrameRef = useRef<number | null>(null);
+  const vadTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const isSpeakingRef = useRef(false);
   const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Global user gesture unlocker for MacBook Safari, iOS Safari, and mobile browsers.
   // When any touch, click, or key occurs, ensure all remote peer audio elements are playing.
   const unlockAllAudio = useCallback(() => {
-    peersRef.current.forEach(({ audioEl }) => {
+    peersRef.current.forEach(({ audioEl, playerId }) => {
       if (audioEl) {
-        audioEl.muted = false;
+        audioEl.muted = Boolean(locallyMutedRef.current[playerId]);
         audioEl.volume = 1.0;
         if (audioEl.paused) {
           audioEl.play().catch(() => {});
@@ -162,6 +151,16 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
     };
   }, [unlockAllAudio]);
 
+  const toggleParticipant = useCallback((playerId: string) => {
+    const muted = !locallyMutedRef.current[playerId];
+    const next = { ...locallyMutedRef.current, [playerId]: muted };
+    locallyMutedRef.current = next;
+    setLocallyMuted(next);
+    for (const peer of peersRef.current.values()) {
+      if (peer.playerId === playerId) peer.audioEl.muted = muted;
+    }
+  }, []);
+
   // Tear down all peer connections but KEEP local mic stream alive
   // (used on socket reconnect — we want to re-use the existing mic)
   const teardownPeers = useCallback(() => {
@@ -174,13 +173,19 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
       } catch (e) {}
     });
     peersRef.current.clear();
+    relayRef.current = undefined;
     setSpeakingPeers({});
     setMutedPeers({});
+    setConnectionError(false);
   }, []);
 
   // Full cleanup: tear down peers AND stop local mic
   const cleanup = useCallback(() => {
-    if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+    captureGeneration.current++;
+    micRequestRef.current = false;
+    setConnecting(false);
+    setMicError(null);
+    clearTimeout(vadTimerRef.current);
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     silenceTimerRef.current = null;
     analyserRef.current = null;
@@ -228,6 +233,10 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
 
       const checkAudio = () => {
         if (!analyserRef.current) return;
+        if (isMutedRef.current) {
+          vadTimerRef.current = setTimeout(checkAudio, 100);
+          return;
+        }
         analyserRef.current.getByteFrequencyData(dataArray);
 
         let sum = 0;
@@ -271,7 +280,7 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
           }
         }
 
-        animFrameRef.current = requestAnimationFrame(checkAudio);
+        vadTimerRef.current = setTimeout(checkAudio, 100);
       };
 
       checkAudio();
@@ -282,19 +291,19 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
 
   // Create an RTCPeerConnection for a remote peer with W3C Perfect Negotiation
   const createPeer = useCallback(
-    (peerSocketId: string, _peerPlayerId: string, initiator: boolean) => {
+    (peerSocketId: string, playerId: string, initiator: boolean) => {
       if (peersRef.current.has(peerSocketId)) {
         return peersRef.current.get(peerSocketId)!.pc;
       }
 
-      const pc = new RTCPeerConnection(ICE_SERVERS);
+      const pc = new RTCPeerConnection({ iceServers: relayRef.current ? [STUN_SERVER, relayRef.current] : [STUN_SERVER] });
       const audioEl = document.createElement('audio');
       audioEl.autoplay = true;
       (audioEl as any).playsInline = true;
       audioEl.setAttribute('playsinline', 'true');
       audioEl.setAttribute('webkit-playsinline', 'true');
       audioEl.volume = 1.0;
-      audioEl.muted = false;
+      audioEl.muted = Boolean(locallyMutedRef.current[playerId]);
 
       const container = getAudioContainer();
       container.appendChild(audioEl);
@@ -304,6 +313,7 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
       const isPolite = mySocketId ? mySocketId < peerSocketId : !initiator;
 
       const peerEntry: PeerConnection = {
+        playerId,
         pc,
         audioEl,
         candidateQueue: [],
@@ -348,67 +358,39 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
 
         audioEl.srcObject = remoteStream;
         audioEl.volume = 1.0;
-        audioEl.muted = false;
+        audioEl.muted = Boolean(locallyMutedRef.current[playerId]);
 
         audioEl.play().catch(() => {});
       };
 
-      // FIX #3: ICE restart on both 'disconnected' (after 3s timeout) and 'failed'
+      let restarted = false;
       pc.onconnectionstatechange = () => {
-        const state = pc.connectionState;
-        if (state === 'disconnected') {
-          // On mobile, connections often go to 'disconnected' briefly (screen lock, app switch).
-          // Wait 3 seconds — if still disconnected, restart ICE.
+        if (pc.connectionState === 'connected') {
+          restarted = false;
+          clearTimeout(peerEntry.disconnectTimer);
+          peerEntry.disconnectTimer = undefined;
+          setConnectionError([...peersRef.current.values()].some(peer => peer.pc.connectionState === 'failed'));
+        } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+          clearTimeout(peerEntry.disconnectTimer);
           peerEntry.disconnectTimer = setTimeout(() => {
-            if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
-              console.warn('WebRTC peer still disconnected after 3s, restarting ICE:', peerSocketId);
-              try { pc.restartIce(); } catch (e) {}
+            if (pc.connectionState !== 'disconnected' && pc.connectionState !== 'failed') return;
+            if (!restarted) {
+              restarted = true;
+              try { pc.restartIce(); } catch { /* the connection may already have closed */ }
             }
+            setConnectionError(true);
           }, 3000);
-        } else if (state === 'connected') {
-          // Clear any pending disconnect timer
-          if (peerEntry.disconnectTimer) {
-            clearTimeout(peerEntry.disconnectTimer);
-            peerEntry.disconnectTimer = undefined;
-          }
-        } else if (state === 'failed') {
-          console.warn('WebRTC connection failed with peer, restarting ICE:', peerSocketId);
-          try { pc.restartIce(); } catch (e) {}
         }
       };
 
-      // Also monitor ICE connection state as a secondary signal
-      pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === 'failed') {
-          console.warn('ICE connection failed, restarting:', peerSocketId);
-          try { pc.restartIce(); } catch (e) {}
-        }
-      };
-
-      // 2. Pre-allocate audio transceiver in sendrecv mode.
-      // If we already have a live mic track, attach it immediately.
-      // The transceiver's addTransceiver call triggers onnegotiationneeded,
-      // which handles creating and sending the offer — no explicit createOffer needed.
-      try {
-        const liveTrack = localStreamRef.current?.getAudioTracks().find((t) => t.readyState === 'live');
-        if (liveTrack && localStreamRef.current) {
-          peerEntry.transceiver = pc.addTransceiver(liveTrack, {
-            direction: 'sendrecv',
-            streams: [localStreamRef.current],
-          });
-        } else {
-          peerEntry.transceiver = pc.addTransceiver('audio', {
-            direction: 'sendrecv',
-          });
-        }
-      } catch (e) {
-        console.warn('addTransceiver note:', e);
+      if (initiator) {
+        const stream = localStreamRef.current;
+        const track = stream?.getAudioTracks().find(item => item.readyState === 'live');
+        peerEntry.transceiver = pc.addTransceiver(track ?? 'audio', {
+          direction: 'sendrecv',
+          streams: track && stream ? [stream] : [],
+        });
       }
-
-      // FIX #1: Removed explicit createOffer for initiators.
-      // The addTransceiver call above triggers onnegotiationneeded which creates
-      // and sends the offer automatically. Having both caused a double-offer race
-      // that clobbered the remote peer's SDP answer.
 
       return pc;
     },
@@ -416,31 +398,11 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
   );
 
   // Helper: attach mic track to all existing peer connections
-  const attachTrackToPeers = async (track: MediaStreamTrack, stream: MediaStream) => {
-    for (const [peerSocketId, peer] of peersRef.current.entries()) {
-      try {
-        if (peer.transceiver?.sender) {
-          // FIX #2: Robust replaceTrack with fallback
-          try {
-            await peer.transceiver.sender.replaceTrack(track);
-          } catch (replaceErr) {
-            // Fallback: remove old sender, add new track (triggers renegotiation)
-            console.warn('replaceTrack failed, falling back to addTrack:', peerSocketId, replaceErr);
-            try {
-              peer.pc.removeTrack(peer.transceiver.sender);
-            } catch (e) {}
-            peer.pc.addTrack(track, stream);
-          }
-          if (peer.transceiver.direction !== 'sendrecv') {
-            peer.transceiver.direction = 'sendrecv';
-          }
-        } else {
-          peer.pc.addTrack(track, stream);
-        }
-      } catch (e) {
-        console.warn('Failed to attach mic track to peer:', peerSocketId, e);
-      }
-    }
+  const attachTrackToPeers = async (track: MediaStreamTrack) => {
+    const results = await Promise.allSettled([...peersRef.current.values()].map(peer =>
+      peer.transceiver?.sender.replaceTrack(track)
+    ));
+    if (results.some(result => result.status === 'rejected')) setConnectionError(true);
   };
 
   // Join Voice Call (request microphone and unmute)
@@ -448,23 +410,28 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
     const activeSocket = socketRef.current;
     const activeRoom = roomCodeRef.current;
     if (!activeSocket?.connected || !activeRoom || micRequestRef.current) return;
+    const generation = ++captureGeneration.current;
     micRequestRef.current = true;
+    setConnecting(true);
     setMicError(null);
 
     try {
       unlockAllAudio();
       const stream = await acquireMicrophoneStream();
       const track = stream.getAudioTracks()[0];
-      if (!track || activeSocket !== socketRef.current || activeRoom !== roomCodeRef.current) {
+      if (!track || generation !== captureGeneration.current || activeSocket !== socketRef.current || activeRoom !== roomCodeRef.current) {
         stream.getTracks().forEach(item => item.stop());
-        if (!track) setMicError('No active microphone track is available.');
+        if (!track && generation === captureGeneration.current) setMicError('No active microphone track is available.');
         return;
       }
       track.enabled = true;
       track.onended = () => {
         if (localStreamRef.current !== stream) return;
         cleanup();
-        if (activeSocket.connected) activeSocket.emit('voice:state', { roomCode: activeRoom, isMuted: true });
+        if (activeSocket.connected) {
+          activeSocket.emit('voice:join', { roomCode: activeRoom });
+          activeSocket.emit('voice:state', { roomCode: activeRoom, isMuted: true });
+        }
         setMicError('Microphone disconnected. Tap the microphone to reconnect.');
       };
       localStreamRef.current = stream;
@@ -473,12 +440,12 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
       setIsVoiceActive(true);
       setIsMuted(false);
       setupVAD(stream);
-      await attachTrackToPeers(track, stream);
+      await attachTrackToPeers(track);
       if (activeSocket.connected && activeRoom === roomCodeRef.current) {
         activeSocket.emit('voice:state', { roomCode: activeRoom, isMuted: false });
       }
     } catch (cause) {
-      if (activeRoom !== roomCodeRef.current) return;
+      if (generation !== captureGeneration.current || activeRoom !== roomCodeRef.current) return;
       const error = cause as Error;
       if (error.message?.startsWith('INSECURE_CONTEXT')) setMicError('Microphone access requires HTTPS.');
       else if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
@@ -486,7 +453,10 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
       } else if (error.name === 'NotFoundError') setMicError('No microphone detected.');
       else setMicError('Could not start the microphone.');
     } finally {
-      micRequestRef.current = false;
+      if (generation === captureGeneration.current) {
+        micRequestRef.current = false;
+        setConnecting(false);
+      }
     }
   }, [cleanup, unlockAllAudio]);
 
@@ -526,6 +496,9 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
       socketRef.current.emit('voice:state', { roomCode: roomCodeRef.current, isMuted: nextMute });
       if (nextMute) {
         socketRef.current.emit('voice:speaking', { roomCode: roomCodeRef.current, isSpeaking: false });
+        isSpeakingRef.current = false;
+        clearTimeout(silenceTimerRef.current ?? undefined);
+        silenceTimerRef.current = null;
         setIsSpeaking(false);
       }
     }
@@ -539,8 +512,13 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
     // On reconnect this is called after teardownPeers, so peersRef is clean.
     // But if called without a reconnect (e.g. duplicate voice:join), we must
     // skip peers we already have a connection for.
-    const handlePeers = (data: { peers: { playerId: string; socketId: string }[] }) => {
+    const handlePeers = (data: { peers: { playerId: string; socketId: string }[]; relay?: RTCIceServer }) => {
       if (!Array.isArray(data?.peers)) return;
+      relayRef.current = data.relay;
+      for (const { pc } of peersRef.current.values()) {
+        if (pc.signalingState === 'closed') continue;
+        pc.setConfiguration({ iceServers: data.relay ? [STUN_SERVER, data.relay] : [STUN_SERVER] });
+      }
 
       // Build set of current valid peer socket IDs from server response
       const validPeerIds = new Set(data.peers.map((p) => p.socketId));
@@ -614,6 +592,13 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
           }
 
           if (description.type === 'offer') {
+            const audio = pc.getTransceivers().find(item => item.receiver.track.kind === 'audio');
+            if (audio && !peer.transceiver) {
+              peer.transceiver = audio;
+              audio.direction = 'sendrecv';
+              const track = localStreamRef.current?.getAudioTracks().find(item => item.readyState === 'live');
+              if (track) await audio.sender.replaceTrack(track);
+            }
             await pc.setLocalDescription();
             if (socketRef.current?.connected && pc.localDescription) {
               socketRef.current.emit('voice:signal', {
@@ -702,7 +687,11 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
     if (!socket || !roomCode || !connected) return;
     socket.emit('voice:join', { roomCode });
     socket.emit('voice:state', { roomCode, isMuted: isMutedRef.current });
+    const refreshRelay = window.setInterval(() => {
+      if (socket.connected && relayRef.current) socket.emit('voice:join', { roomCode });
+    }, 30 * 60 * 1000);
     return () => {
+      window.clearInterval(refreshRelay);
       if (socket.connected) socket.emit('voice:leave', { roomCode });
       teardownPeers();
     };
@@ -712,6 +701,8 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
   useEffect(() => {
     return () => {
       cleanup();
+      locallyMutedRef.current = {};
+      setLocallyMuted({});
     };
   }, [roomCode, cleanup]);
 
@@ -722,6 +713,10 @@ export function useVoiceChat(socket: Socket | null, roomCode: string | undefined
     speakingPeers,
     mutedPeers,
     micError,
+    connecting,
+    connectionError,
+    locallyMuted,
+    toggleParticipant,
     startVoice,
     stopVoice,
     toggleMute,

@@ -4,7 +4,7 @@ import { Sheet } from './ui/Sheet.js';
 import { copyInvite } from '../utils/invite.js';
 
 type Guest = { code: string; name: string };
-type Relationship = Guest & { status: 'friend' | 'incoming' | 'outgoing' };
+type Relationship = Guest & { online?: boolean; status: 'friend' | 'incoming' | 'outgoing' };
 type Snapshot = { invitations: { id: string; name: string }[]; code: string; relationships: Relationship[]; blocked: Guest[] };
 type Reply = Snapshot | { error: string };
 
@@ -73,6 +73,13 @@ export function FriendsSheet({ socket, initialCode, onClose, tableOpen = false, 
     <div className="club-form">
       {snapshot && <>
         <div><strong>Your friend code</strong><p>{snapshot.code}</p></div>
+        <button className="club-button" onClick={async () => setMessage(await copyInvite(snapshot.code) ? 'Friend code copied.' : snapshot.code)}>Copy friend code</button>
+        {typeof navigator.share === 'function' && <button className="club-button" onClick={async () => {
+          try { await navigator.share({ title: 'PokerCircle friend link', url: link }); }
+          catch (error) {
+            if (!(error instanceof DOMException && error.name === 'AbortError')) setMessage(link);
+          }
+        }}>Share friend link</button>}
         <button className="club-button" onClick={async () => setMessage(await copyInvite(link) ? 'Friend link copied.' : link)}>Copy friend link</button>
       </>}
       <form className="club-form" onSubmit={event => { event.preventDefault(); void change('request', code); }}>
@@ -89,7 +96,7 @@ export function FriendsSheet({ socket, initialCode, onClose, tableOpen = false, 
       </section>)}
       {snapshot?.relationships.map(friend => <section className="club-profile" key={friend.code}>
         <strong>{friend.name}</strong>
-        <p>{friend.status === 'incoming' ? 'Friend request' : friend.status === 'outgoing' ? 'Request sent' : 'Friend'}</p>
+        <p>{friend.status === 'incoming' ? 'Friend request' : friend.status === 'outgoing' ? 'Request sent' : friend.online ? 'Friend · Online' : 'Friend'}</p>
         {friend.status === 'incoming' ? <>
           <button className="club-button" disabled={busy} onClick={() => void change('accept', friend.code)}>Accept</button>
           <button className="club-button" disabled={busy} onClick={() => void change('decline', friend.code)}>Decline</button>

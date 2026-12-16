@@ -1,13 +1,15 @@
 import { PracticeGuide } from './PokerTutorial.js';
 import { HostControls } from './HostControls.js';
-import type { Socket } from 'socket.io-client';
 import { SpectatorControls } from './SpectatorSheet.js';
+import type { Socket } from 'socket.io-client';
+import { VoiceParticipants, type ParticipantAudio } from './VoiceParticipants.js';
+import { TurnCountdown } from '../features/table/TurnCountdown.js';
 import { HandRecap } from '../features/table/HandRecap.js';
-import { isMobileLayout } from '../utils/mobileNavigation.js';
+import { useMobileLayout } from '../utils/mobileNavigation.js';
 import { useEffect, useState } from 'react';
 import type { GamePublicState, RoomPublicState, ActionType, RoomConfig, BotPersonality, BotDifficulty } from '@poker/shared';
 import { formatChips } from '@poker/shared';
-import { BookOpen, Bot, History, House, LogOut, MessageSquare, Mic, MicOff, MoreHorizontal, Receipt, Settings, Share2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Bot, History, House, LoaderCircle, LogOut, MessageSquare, Mic, MicOff, MoreHorizontal, Receipt, Settings, Share2 } from 'lucide-react';
 import { TableArena } from '../features/table/TableArena.js';
 import { ActionBar } from './ActionBar.js';
 import { AddBotModal } from './AddBotModal.js';
@@ -29,6 +31,8 @@ interface PokerTableProps {
   myPlayerId: string;
   isVoiceActive?: boolean;
   voiceUnavailable?: boolean;
+  voiceConnecting?: boolean;
+  participantAudio?: ParticipantAudio;
   isMuted?: boolean;
   speakingPeers?: Record<string, boolean>;
   tableAlerts?: TableAlert[];
@@ -53,16 +57,20 @@ interface PokerTableProps {
   onClearBots?: () => void;
 }
 
-type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players' | 'host' | 'guide';
+type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players' | 'voice' | 'host' | 'guide';
 
 export function PokerTable({
-  roomState, spectatorSocket, hostControlsSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
+  roomState, spectatorSocket, hostControlsSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, voiceConnecting, participantAudio, speakingPeers = {}, tableAlerts = [],
   onSitOut, actionPending, leaving, onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
   onDealNextHand, onUpdateConfig, unreadChatCount = 0, onAddBot, onRemoveBot, onFillBots, onClearBots,
   practice = false, actionBlocked = false,
 }: PokerTableProps) {
+  const mobile = useMobileLayout();
+  const [inspectedId, setInspectedId] = useState<string>();
+  const inspected = gameState.players.find(player => player.id === inspectedId);
   const [panel, setPanel] = useState<Panel>();
   const [copyState, setCopyState] = useState('');
+  const micLabel = voiceConnecting ? 'Connecting microphone…' : !isMuted ? 'Mute microphone' : isVoiceActive ? 'Unmute microphone' : 'Enable microphone';
   const me = gameState.players.find(player => player.id === myPlayerId);
   const complete = gameState.phase === 'HAND_COMPLETE';
   const [previousResult, setPreviousResult] = useState<{ hand: number; result: NonNullable<GamePublicState['lastHandResult']> }>();
@@ -77,34 +85,43 @@ export function PokerTable({
   const close = () => setPanel(undefined);
 
   useEffect(() => {
-    setPanel(current => !complete && current === 'recap' ? undefined : current);
-    if (complete && me?.chips === 0) setPanel(current => current ?? 'rebuy');
-  }, [complete, me?.chips]);
+    if (!mobile && complete && me?.chips === 0) setPanel(current => current ?? 'rebuy');
+  }, [complete, me?.chips, mobile]);
 
   async function copyLink() {
     const copied = await copyInvite(roomInvite(roomState.code));
     setCopyState(copied ? 'Invite copied.' : 'Select the link to copy it.');
   }
 
-  return <div className="table-screen">
+  const actingPlayer = gameState.players.find(player => player.id === gameState.activePlayerId);
+
+  return <div className="table-screen" data-mobile={mobile}>
     <TableAlertBanner alerts={tableAlerts}/>
     <header className="table-toolbar">
-      <div><h1>{practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`}</h1>
+      {mobile && <button className="club-icon" aria-label="Back to lobby screens" onClick={onMinimize}><ArrowLeft size={18}/></button>}
+      <div className="table-title"><h1>{practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`}</h1>
         <small>Hand {gameState.handNumber} · {formatChips(roomState.config.smallBlind)} / {formatChips(roomState.config.bigBlind)}</small>
       </div>
       <div className="table-toolbar-actions">
-        {onToggleMute && <button className="club-icon" aria-label={isVoiceActive && !isMuted ? 'Mute microphone' : 'Enable microphone'} onClick={onToggleMute}>{isVoiceActive && !isMuted ? <Mic size={18}/> : <MicOff size={18}/>}</button>}
+        {onToggleMute && <button className="club-icon table-microphone" aria-label={micLabel} title={micLabel}
+          disabled={voiceConnecting} aria-busy={voiceConnecting} onClick={onToggleMute}>
+          {voiceConnecting ? <LoaderCircle size={18}/> : isMuted ? <MicOff size={18}/> : <Mic size={18}/>}
+        </button>}
         {onOpenChat && <button className="club-icon" aria-label="Table chat" onClick={onOpenChat}><MessageSquare size={18}/>{unreadChatCount > 0 && <b className="table-unread">{unreadChatCount}</b>}</button>}
         <button className="club-icon" aria-label="Table menu" onClick={() => setPanel('menu')}><MoreHorizontal size={22}/></button>
-        <button className="club-button table-leave" aria-label="Leave table" onClick={() => setPanel('leave')}>
-          <LogOut size={16} aria-hidden="true"/> Leave
+        <button className={mobile ? 'club-icon' : 'club-button table-leave'} aria-label="Leave table" title="Leave table" onClick={() => setPanel('leave')}>
+          <LogOut size={18} aria-hidden="true"/>{!mobile && ' Leave'}
         </button>
       </div>
     </header>
-    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers}/>
-    <footer className="table-actions">
-      {actionPending && <p className="table-pending" role="status">Sending action…</p>}
-      {result && result.result.winners.length > 0 && <div className="table-result" data-complete={complete} role="status">
+    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mobile={mobile} onInspect={mobile ? player => setInspectedId(player.id) : undefined}/>
+    <footer className="table-actions" data-complete={complete}>
+      {mobile && !complete && actingPlayer && <div className="table-waiting">
+        <span role={actionPending ? 'status' : undefined}>{actionPending ? 'Sending action…' : actingPlayer.id === myPlayerId ? 'Your turn' : `${actingPlayer.name} to act`}</span>
+        {gameState.turnExpiresAt && <TurnCountdown key={gameState.turnExpiresAt} endsAt={gameState.turnExpiresAt} playerName={actingPlayer.id === myPlayerId ? 'You' : actingPlayer.name}/>}
+      </div>}
+      {actionPending && !mobile && <p className="table-pending" role="status">Sending action…</p>}
+      {(!mobile || complete) && result && result.result.winners.length > 0 && <div className="table-result" data-complete={complete} role="status">
         <span>Hand {result.hand}{result.result.potBreakdown.some(pot => pot.winnerIds.length > 1) ? ' · Split pot' : ''}</span>
         <ul>{result.result.winners.map(winner => <li key={winner.playerId}>
           <strong>{winner.playerId === myPlayerId ? 'You won' : `${winner.playerName ?? 'Player'} won`} {formatChips(winner.amount)}</strong>
@@ -113,13 +130,15 @@ export function PokerTable({
       </div>}
       {complete ? <div className="table-next"><strong>Hand {gameState.handNumber} complete</strong><div>
         {gameState.lastHandResult && <button className="club-button" onClick={() => setPanel('recap')}>Recap</button>}
-        <button className="club-button club-primary" disabled={actionBlocked || (me?.chips ?? 0) <= 0} onClick={() => {
+        {mobile && me?.chips === 0 ?
+          <button className="club-button club-primary" onClick={() => setPanel('rebuy')}>Add chips</button> :
+          <button className="club-button club-primary" disabled={actionBlocked || (me?.chips ?? 0) <= 0} onClick={() => {
           if (me?.isHost) onDealNextHand?.();
           else onReadyForNextHand?.(!myReady);
-        }}>{me?.isHost ? 'Deal next hand' : myReady ? 'Ready ✓' : 'Ready'}</button>
+        }}>{me?.isHost ? 'Deal next hand' : myReady ? 'Ready ✓' : 'Ready'}</button>}
       </div></div> :
         <ActionBar key={gameState.actionRevision ?? gameState.activePlayerId} onAction={onAction} pot={gameState.pot}
-          currentBet={gameState.currentBet} smallBlind={roomState.config.smallBlind} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
+          mobile={mobile} endsAt={gameState.turnExpiresAt} currentBet={gameState.currentBet} smallBlind={roomState.config.smallBlind} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
     </footer>
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
       {practice && <button className="club-button" onClick={() => setPanel('guide')}>Practice guide</button>}
@@ -131,13 +150,28 @@ export function PokerTable({
       </button>}
       {canRebuy && <button className="club-button" onClick={() => setPanel('rebuy')}>Add chips</button>}
       {me?.isHost && onAddBot && <button className="club-button" onClick={() => setPanel('bots')}><Bot size={17}/> Manage bots</button>}
-      {isMobileLayout() && <button className="club-button" onClick={() => setPanel('players')}>Players</button>}
+      <button className="club-button" onClick={() => setPanel('settings')}><Settings size={17}/> Table settings</button>
+      {mobile && result && !complete && <button className="club-button" onClick={() => setPanel('recap')}>Previous hand</button>}
+      <details className="club-advanced"><summary>History and table information</summary><div className="club-form">
+      {mobile && <button className="club-button" onClick={() => setPanel('players')}>Players</button>}
       <button className="club-button" onClick={() => setPanel('history')}><History size={17}/> Hand history</button>
       <button className="club-button" onClick={() => setPanel('ledger')}><Receipt size={17}/> Game summary</button>
       <button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={17}/> Game rules</button>
-      <button className="club-button" onClick={() => setPanel('settings')}><Settings size={17}/> Table settings</button>
-      <button className="club-button" onClick={onMinimize}><House size={17}/> Back to home</button>
+      {participantAudio && !practice && gameState.players.some(player => player.id !== myPlayerId && !player.isBot) && <button className="club-button" onClick={() => setPanel('voice')}>Voice participants</button>}
+      </div></details>
+      {!mobile && <button className="club-button" onClick={onMinimize}><House size={17}/> Back to home</button>}
     </div></Sheet>}
+    {panel === 'guide' && <PracticeGuide game={gameState} onClose={close}/>}
+    {panel === 'host' && hostControlsSocket && me?.isHost && <HostControls room={roomState} socket={hostControlsSocket} onClose={close}/>}
+    {panel === 'voice' && participantAudio && <VoiceParticipants players={gameState.players.filter(player => !player.isBot && player.id !== myPlayerId)} audio={participantAudio} onClose={close}/>}
+    {inspected && <Sheet title={inspected.id === myPlayerId ? 'Your seat' : inspected.name} onClose={() => setInspectedId(undefined)}>
+      <dl className="club-summary-values">
+        <div><dt>Stack</dt><dd>{formatChips(inspected.chips)}</dd></div>
+        <div><dt>Committed</dt><dd>{formatChips(inspected.currentBet)}</dd></div>
+        <div><dt>Status</dt><dd>{inspected.hasFolded ? 'Folded' : inspected.isAllIn ? 'All-in' :
+          !inspected.isConnected ? 'Disconnected' : inspected.isTurn ? 'To act' : 'At table'}</dd></div>
+      </dl>
+    </Sheet>}
     {panel === 'players' && <Sheet title="Players" onClose={close}>
       <ul className="club-roster">{gameState.players.map(player =>
         <li key={player.id}>
@@ -152,14 +186,14 @@ export function PokerTable({
       <button className="club-button" onClick={copyLink}>Copy invite link</button>{copyState && <p role="status">{copyState}</p>}
       {me?.isHost && spectatorSocket && <SpectatorControls socket={spectatorSocket}/>}
     </div></Sheet>}
-    {panel === 'recap' && complete && gameState.lastHandResult &&
-      <HandRecap result={gameState.lastHandResult} localId={myPlayerId} onClose={close}/>}
+    {panel === 'recap' && result?.result &&
+      <HandRecap result={result.result} localId={myPlayerId} onClose={close}/>}
     {panel === 'rebuy' && <RebuyModal practice={practice} onClose={close}
       onRebuy={amount => { close(); onRebuyChips?.(amount); }}/>}
     {panel === 'history' && <HandHistoryModal roomCode={roomState.code} onClose={close}/>}
     {panel === 'rules' && <RulesModal onClose={close}/>}
     {panel === 'settings' && <TableSettingsModal config={roomState.config} isHost={Boolean(me?.isHost)}
-      isVoiceActive={isVoiceActive} isMuted={isMuted} onToggleMute={onToggleMute} onUpdateConfig={onUpdateConfig}
+      isVoiceActive={isVoiceActive} isMuted={isMuted} onToggleMute={voiceConnecting ? undefined : onToggleMute} onUpdateConfig={onUpdateConfig}
       onClose={close}/>}
     {(panel === 'ledger' || panel === 'leave') && <GameSummaryModal mode={panel === 'leave' ? 'LEAVING' : 'IN_GAME'}
       roomCode={roomState.code} myPlayerId={myPlayerId} ledger={roomState.ledger} ledgerSummary={roomState.ledgerSummary}

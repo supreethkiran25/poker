@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { guestIsInactive } from './auth/session.js';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import http from 'node:http';
@@ -31,16 +32,29 @@ app.use(
 
 app.use(express.json());
 
+const releaseVersion = (() => {
+  const supplied = process.env.RENDER_GIT_COMMIT ?? process.env.APP_BUILD_VERSION;
+  if (supplied && /^[a-f0-9]{7,40}$/i.test(supplied)) return supplied.toLowerCase();
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return 'local';
+  }
+})();
+
 // Health & Keep-alive endpoint for Render (placed before rate limiting so tab pings are never blocked)
 app.get(['/health', '/api/keep-alive'], (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     getDatabase().prepare('SELECT 1').get();
   } catch {
-    return res.status(503).json({ status: 'unavailable' });
+    return res.status(503).json({ status: 'unavailable', build: releaseVersion });
   }
   return res.json({
     status: 'ok',
+    build: releaseVersion,
     timestamp: Date.now(),
     uptime: process.uptime(),
   });
@@ -115,11 +129,18 @@ const __dirname = path.dirname(__filename);
 const webDistPath = path.resolve(__dirname, '../../web/dist');
 
 if (fs.existsSync(webDistPath)) {
-  app.use(express.static(webDistPath));
+  app.use(express.static(webDistPath, {
+    setHeaders(response, filename) {
+      if (['index.html', 'sw.js', 'manifest.webmanifest'].includes(path.basename(filename))) {
+        response.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  }));
   app.get('*', (req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/socket.io/')) {
       return next();
     }
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(webDistPath, 'index.html'));
   });
 }

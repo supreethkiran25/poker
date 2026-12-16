@@ -53,13 +53,14 @@ function publicGuest(playerId: string) {
   return { code: friendCode(playerId), name: String(profile?.display_name ?? 'Guest'), avatar: String(profile?.avatar ?? 'avatar-1') };
 }
 
-export function friendsSnapshot(playerId: string) {
+export function friendsSnapshot(playerId: string, isOnline?: (id: string) => boolean) {
   const db = getDatabase();
   const relationships = db.prepare('SELECT * FROM guest_friendships WHERE first_id = ? OR second_id = ?').all(playerId, playerId);
   return {
     code: friendCode(playerId),
     relationships: relationships.map(row => ({
       ...publicGuest(String(row.first_id === playerId ? row.second_id : row.first_id)),
+      online: Number(row.accepted) === 1 && isOnline?.(String(row.first_id === playerId ? row.second_id : row.first_id)) === true,
       status: Number(row.accepted) === 1 ? 'friend' as const : row.requested_by === playerId ? 'outgoing' as const : 'incoming' as const,
     })),
     invitations: tableInvitations(playerId),

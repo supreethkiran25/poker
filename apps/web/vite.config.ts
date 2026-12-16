@@ -16,7 +16,7 @@ const serviceWorker: Plugin = {
 };
 
 function buildVersion(): string {
-  const supplied = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VITE_APP_VERSION;
+  const supplied = process.env.RENDER_GIT_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VITE_APP_VERSION;
   if (supplied && /^[a-z0-9-]{1,32}$/i.test(supplied)) return supplied;
   if (supplied && /^[0-9a-f]{40}$/i.test(supplied)) return supplied.slice(0, 12);
   try {

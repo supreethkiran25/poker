@@ -50,6 +50,7 @@ interface LandingProps {
   loadActivity: () => Promise<Activity>;
   onQuickPlayBots: (botCount: number, difficulty: BotDifficulty | 'mixed', buyIn: number) => void;
   onOpenCreate: () => void;
+  onOpenPresets?: () => void;
   onOpenJoin: () => void;
   onReconnect: () => void;
   onRecoverGuest: () => void;
@@ -222,7 +223,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial' | 'inbox'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial' | 'inbox' | 'device'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -302,11 +303,17 @@ export function LandingPage(props: LandingProps) {
         {tools}</>}
         {section === 'home' && <button className="club-link club-home-rules" onClick={() => setPanel('rules')}><BookOpen size={16}/> Game rules</button>}
       </>}
-      {section === 'activity' && <ActivityView load={props.loadActivity} connected={connected} replaySocket={props.replaySocket} />}
-      {props.friendsSocket && newInvitation && <div className="club-notice" role="status">
+      {section === 'activity' && <>
+        {props.statisticsAvailable && <button className="club-button" onClick={() => start(() => setPanel('statistics'))}>View statistics</button>}
+        <ActivityView load={props.loadActivity} connected={connected} replaySocket={props.replaySocket} />
+      </>}
+      {props.friendsSocket && newInvitation && localStorage.getItem('pokercircle_quiet_invites') !== 'true' && <div className="club-notice" role="status">
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
+      {section === 'home' && props.friendsSocket && <section className="club-profile">
+        <button className="club-button" onClick={() => start(() => setPanel('friends'))}>Open friends</button>
+      </section>}
       {section === 'home' && props.inboxSocket && <section className="club-profile">
         <button className="club-button" onClick={() => start(() => { void inbox.update(); setPanel('inbox'); })}>
           Notifications{inbox.unread > 0 ? ` (${inbox.unread} unread)` : ''}
@@ -314,6 +321,9 @@ export function LandingPage(props: LandingProps) {
       </section>}
       {section === 'home' && !props.activeTable && <section className="club-profile">
         <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
+      </section>}
+      {section === 'tables' && !props.activeTable && props.onOpenPresets && <section className="club-profile">
+        <button className="club-button" onClick={() => start(() => props.onOpenPresets?.())}>Table presets</button>
       </section>}
       {section === 'tables' && props.clubsSocket && <section className="club-profile"><h2>Private clubs</h2>
         <button className="club-button" onClick={() => start(() => setPanel('clubs'))}>Open clubs</button>
@@ -325,21 +335,33 @@ export function LandingPage(props: LandingProps) {
         <section className="club-profile"><h2>Guest profile</h2>
           {props.activeTable ? <p>Leave your active table to edit your name or avatar.</p> : guestReady ? <GuestForm name={playerName} avatar={avatar} isNew={false} enabled={connected} update={props.updateProfile} done={() => {}} /> : <button className="club-button club-primary" onClick={() => start(() => {})}>Set up guest profile</button>}
         </section>
-        {props.friendsSocket && <section className="club-profile"><h2>Friends</h2>
+        {props.friendsSocket && <section className="club-profile"><h2>Friends and friend code</h2>
           <button className="club-button" onClick={() => start(() => setPanel('friends'))}>Open friends</button>
         </section>}
         <section className="club-profile"><h2><Settings2 size={18}/> Preferences</h2>
           <button className="club-button" onClick={() => setPanel('sound')}>Sound and haptics</button>
+          <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
           <Preference label="Mute game sounds" setting="poker_muted" changed={value => soundManager.setMuted(value)}/>
           {props.appearance ? <button className="club-button" onClick={() => start(() => setPanel('appearance'))}>Appearance</button> :
             <Preference label="Reduce motion" setting="pokercircle_reduce_motion" changed={value => document.documentElement.classList.toggle('reduce-motion', value)}/>}
+          <Preference label="Hide table invitation banners" setting="pokercircle_quiet_invites"/>
           <Preference label="Mute table chat notifications" setting="pokercircle_mute_chat"/>
           {props.voiceAvailable === false ? <p>Voice chat is unavailable in this beta.</p> : <Preference label="Disable voice chat" setting="pokercircle_disable_voice"/>}
+        </section>
+        <section className="club-profile">
+          <h2>Device identity</h2>
+          <button className="club-button" onClick={() => setPanel('device')}>Guest session details</button>
+          <p>Build {__APP_VERSION__}</p>
         </section>
         <section className="club-profile club-profile-links"><button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={18}/> Game rules</button><button className="club-button" onClick={() => setPanel('privacy')}>Privacy</button><button className="club-button" onClick={() => setPanel('help')}><CircleHelp size={18}/> Help</button><button className="club-button" onClick={() => setPanel('feedback')}>Send feedback</button><button className="club-button" onClick={() => setPanel('reset')}>Reset local preferences</button></section>
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'device' && <Sheet title="Guest session details" onClose={() => setPanel(undefined)}>
+      <p>{guestReady ? `This browser is using the guest profile ${playerName}.` : 'Set up a guest profile to save your progress.'}</p>
+      <p>Your guest session pauses after seven days of inactivity. Keep this browser’s site data to restore it. Your friend code only lets other guests find you.</p>
+      {connection === 'inactive' && <button className="club-button" onClick={props.onRecoverGuest}>Restore guest profile</button>}
+    </Sheet>}
     {panel === 'inbox' && <InboxSheet inbox={inbox} onClose={() => setPanel(undefined)}
       onOpen={kind => setPanel(kind === 'night' || kind === 'club' || kind === 'club-update' ? 'clubs' : 'friends')}/>}
     {panel === 'tutorial' && <PokerTutorial playerId={props.guestId} onClose={() => setPanel(undefined)}
@@ -372,6 +394,6 @@ export function LandingPage(props: LandingProps) {
     {panel === 'privacy' && <Sheet title="Privacy" onClose={() => setPanel(undefined)}><p>Your browser stores a guest session and local preferences. The server stores your guest profile, credit transactions and completed hand history. Other players at your table can see your display name and avatar.</p><p>Table chat stays in server memory while a table is open. Feedback is stored with your guest identity and app version. Voice, when available, uses your microphone only after you enable it.</p><p>Chips are free, non-redeemable virtual credits. Balances from older browser-only wallets are excluded from the server wallet.</p></Sheet>}
     {panel === 'help' && <Sheet title="Help" onClose={() => setPanel(undefined)}><p>Use the five-digit code to join a private table. Reopen PokerCircle on the same browser to resume your seat after a connection drop.</p><p>To install, look for Install in your browser menu. On iPhone, open Share in Safari and choose Add to Home Screen.</p><p>Build {__APP_VERSION__}</p></Sheet>}
     {panel === 'feedback' && <Feedback onClose={() => setPanel(undefined)} connected={connected} submit={props.submitFeedback}/>}
-    {panel === 'reset' && <Sheet title="Reset local preferences?" onClose={() => setPanel(undefined)}><p>This resets sound, motion, chat and voice preferences on this browser.</p><button className="club-button club-primary" onClick={() => { for (const key of ['poker_muted','poker_sound_volume','poker_haptics', ...soundCategories.map(category => `poker_sound_${category}`),'pokercircle_reduce_motion','pokercircle_mute_chat','pokercircle_disable_voice']) localStorage.removeItem(key); soundManager.setMuted(false); document.documentElement.classList.remove('reduce-motion'); location.reload(); }}>Reset preferences</button></Sheet>}
+    {panel === 'reset' && <Sheet title="Reset local preferences?" onClose={() => setPanel(undefined)}><p>This resets sound, motion, chat and voice preferences on this browser.</p><button className="club-button club-primary" onClick={() => { for (const key of ['poker_muted','poker_sound_volume','poker_haptics', ...soundCategories.map(category => `poker_sound_${category}`),'pokercircle_reduce_motion','pokercircle_mute_chat','pokercircle_disable_voice','pokercircle_quiet_invites']) localStorage.removeItem(key); soundManager.setMuted(false); document.documentElement.classList.remove('reduce-motion'); location.reload(); }}>Reset preferences</button></Sheet>}
   </div>;
 }

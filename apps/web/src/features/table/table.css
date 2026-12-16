@@ -22,7 +22,7 @@
 .felt-name { display: block; flex: 1; min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-weight: 650; line-height: 1.15; }
 .felt-name small { display: block; color: #c9d4ca; font-size: 11px; margin-top: 2px; }
 .felt-seat-detail { display: flex; flex-wrap: wrap; align-content: start; gap: 1px 5px; min-height: 13px; margin-top: 2px; color: #b8c7bc; line-height: 1.1; text-transform: capitalize; font-size: 10px; }
-.felt-seat-clock { margin-inline-start: auto; padding: 2px 5px; border-radius: 4px; background: var(--club-accent); color: #17201b; font-weight: 750; font-size: 11px; line-height: 1; white-space: nowrap; }
+.felt-turn-clock { padding: 3px 8px; border-radius: 4px; background: var(--club-accent); color: #17201b; font-weight: 750; font-size: 14px; line-height: 1.2; white-space: nowrap; }
 .felt-seat-detail abbr { text-decoration: none; color: #f0d497; font-weight: 700; }
 .felt-reveal { position: absolute; left: 50%; top: calc(100% + 2px); translate: -50% 0; display: flex; z-index: 2; gap: 3px; }
 .felt-reveal .play-card { width: 40px; height: 56px; }
@@ -33,7 +33,7 @@
 .felt-community { display: grid; width: min(100%, 374px); grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
 .felt-community .play-card,.felt-slot { width: 100%; height: auto; aspect-ratio: 0.7; }
 .felt-slot { display: block; border: 1px solid #769d8b; border-radius: 6px; background: #123d31; }
-.felt-turn { min-height: 22px; overflow-wrap: anywhere; font-size: 13px; }
+.felt-turn { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 22px; overflow-wrap: anywhere; font-size: 13px; }
 .felt-self { grid-area: 4 / 2 / 5 / 5; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .felt-self .felt-seat { min-width: 90px; }
 .felt-hand { display: flex; gap: 5px; }
@@ -138,6 +138,153 @@
 
 .table-notification { position: fixed; inset-inline: 12px; top: max(60px, env(safe-area-inset-top)); z-index: 26; pointer-events: none; width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--club-line); border-radius: 8px; background: var(--club-surface); color: var(--club-text); font-size: 13px; }
 .table-notification svg { flex: none; color: var(--club-accent); }
+
+/* The middle track can scroll on short screens. The table itself is content-sized. */
+.table-screen[data-mobile="true"] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  overflow: hidden;
+}
+.table-screen[data-mobile="true"] .table-title { min-width: 0; flex: 1; }
+.table-screen[data-mobile="true"] .table-title h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.table-screen[data-mobile="true"] .felt-arena {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 8px;
+}
+.table-screen[data-mobile="true"] .felt-layout {
+  display: grid;
+  width: min(100%, 460px);
+  margin: auto;
+  flex: none;
+  min-height: 0;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: auto auto auto auto auto;
+  align-items: center;
+  gap: 7px 2px;
+  padding: 6px 3px;
+}
+.table-screen[data-mobile="true"] .felt-surface {
+  inset: 24px 0 18px;
+  background: #174637;
+  border: 2px solid #416155;
+  padding: 0;
+  border-radius: 26% / 22%;
+  box-shadow: none;
+}
+.table-screen[data-mobile="true"] .felt-surface > div { display: none; }
+.table-screen[data-mobile="true"] .felt-opponents { display: contents; }
+.table-screen[data-mobile="true"] .felt-opponent {
+  grid-area: var(--mobile-seat-y) / var(--mobile-seat-x) / span 1 / span var(--mobile-seat-span);
+  width: 100%;
+  min-width: 0;
+}
+.table-screen[data-mobile="true"] .felt-seat {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: start;
+  font-size: 12px;
+}
+.table-screen[data-mobile="true"] .felt-seat-line { align-items: center; gap: 4px; }
+.table-screen[data-mobile="true"] .felt-avatar { width: 24px; height: 24px; }
+.table-screen[data-mobile="true"] .felt-seat[data-turn="true"] .felt-avatar {
+  outline: 2px solid var(--club-accent);
+  outline-offset: -1px;
+}
+.table-screen[data-mobile="true"] .felt-name { white-space: nowrap; }
+.table-screen[data-mobile="true"] .felt-name small {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table-screen[data-mobile="true"] .felt-seat-detail {
+  font-size: 11px;
+  min-height: 1.1em;
+  gap: 1px 4px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.table-screen[data-mobile="true"] .felt-seat-detail > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.table-screen[data-mobile="true"] .felt-board {
+  grid-area: 3 / 1 / 4 / -1;
+  width: 100%;
+  margin: 0;
+  padding: 8px 4px;
+  gap: 5px;
+}
+.table-screen[data-mobile="true"] .felt-street { font-size: 14px; }
+.table-screen[data-mobile="true"] .felt-community { width: min(100%, 282px); }
+.table-screen[data-mobile="true"] .felt-slot { border-color: #749e8b55; background: #11392e80; }
+.table-screen[data-mobile="true"] .felt-self {
+  grid-area: 5 / 4 / 6 / 10;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+.table-screen[data-mobile="true"] .felt-self .felt-seat { min-width: 88px; }
+.table-screen[data-mobile="true"] .felt-self .play-card { width: clamp(36px, 11vw, 48px); height: auto; aspect-ratio: .7; }
+.table-screen[data-mobile="true"] .felt-reveal {
+  position: static;
+  justify-content: center;
+  translate: none;
+  margin-top: 1px;
+}
+.table-screen[data-mobile="true"] .felt-reveal:not([data-hidden="true"]) .play-card { width: 34px; height: 48px; }
+.table-screen[data-mobile="true"] .felt-reveal[data-hidden="true"] .play-card { width: 9px; height: 12px; }
+.table-screen[data-mobile="true"] .felt-reveal[data-hidden="true"] .play-card > * { visibility: hidden; }
+.table-screen[data-mobile="true"] .table-actions {
+  position: static;
+  border-top: 1px solid var(--club-line);
+  min-height: calc(72px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.table-screen[data-mobile="true"] .table-actions[data-complete="false"] {
+  display: grid;
+  align-content: end;
+  min-height: calc(119px + env(safe-area-inset-bottom, 0px));
+}
+.table-waiting { min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 10px; font-size: 14px; }
+.table-screen[data-mobile="true"] .bet-quick-actions { display: flex; flex-wrap: nowrap; }
+.table-screen[data-mobile="true"] .bet-quick-actions .bet-match { order: 1; flex: 1.4 1 auto; }
+.table-screen[data-mobile="true"] .bet-quick-actions .bet-open { order: 2; flex: 1.2 1 auto; }
+.table-screen[data-mobile="true"] .bet-quick-actions .bet-all-in { order: 3; }
+@media (max-height: 700px) {
+  .table-screen[data-mobile="true"] .felt-layout { gap: 2px; padding-block: 2px; }
+  .table-screen[data-mobile="true"] .felt-community { max-width: 232px; }
+  .table-screen[data-mobile="true"] .felt-board { padding-block: 4px; }
+}
+
+@media (max-width: 360px) {
+  .table-screen[data-mobile="true"] .felt-opponent[data-near-local="true"] .felt-seat-line {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+  }
+  .table-screen[data-mobile="true"] .felt-opponent[data-near-local="true"] .felt-name { width: 100%; }
+  .table-screen[data-mobile="true"] .felt-opponent[data-near-local="true"] .felt-seat-line > span[aria-label] {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+  }
+}
+@media (max-height: 600px) {
+  .table-screen[data-mobile="true"] .felt-reveal[data-hidden="true"] { height: 8px; }
+  .table-screen[data-mobile="true"] .felt-reveal[data-hidden="true"] .play-card { height: 8px; }
+  .table-screen[data-mobile="true"] .felt-self .play-card { width: 33px; }
+  .table-screen[data-mobile="true"] .felt-community { max-width: 208px; }
+}
+
+.table-screen[data-mobile="true"] .table-toolbar-actions .table-microphone { width: 36px; min-width: 36px; }
 
 :root[data-felt]:not([data-felt="classic"]) .table-screen .felt-surface { background: var(--optional-felt); }
 :root[data-felt]:not([data-felt="classic"]) .table-screen .felt-slot { background: var(--optional-slot); }
