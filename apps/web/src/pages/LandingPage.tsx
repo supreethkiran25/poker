@@ -1,3 +1,4 @@
+import { InboxSheet, useInbox } from '../components/InboxSheet.js';
 import { PokerTutorial } from '../components/PokerTutorial.js';
 import { SoundSettings } from '../components/SoundSettings.js';
 import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.js';
@@ -29,6 +30,7 @@ export const guestOnboarded = () => localStorage.getItem('pokercircle_onboarded'
 
 interface LandingProps {
   friendsSocket?: Socket;
+  inboxSocket?: Socket;
   spectatorSocket?: Socket;
   replaySocket?: Socket;
   statisticsAvailable?: boolean;
@@ -220,7 +222,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate' | 'statistics' | 'appearance' | 'sound' | 'tutorial' | 'inbox'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -259,6 +261,8 @@ export function LandingPage(props: LandingProps) {
   }
 
   const watch = new URLSearchParams(location.search).get('watch')?.match(/^(\d{5})\.([A-Za-z0-9_-]{24})$/);
+
+  const inbox = useInbox(props.inboxSocket, connected && guestReady);
 
   const tools = <div className="club-table-tools">
     <button className="club-option" onClick={() => start(props.onOpenJoin)}><span className="club-option-icon"><LogIn size={22}/></span><span><b>Join a table</b><small>Use a room code or invite link</small></span><ArrowRight size={19}/></button>
@@ -303,6 +307,11 @@ export function LandingPage(props: LandingProps) {
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
+      {section === 'home' && props.inboxSocket && <section className="club-profile">
+        <button className="club-button" onClick={() => start(() => { void inbox.update(); setPanel('inbox'); })}>
+          Notifications{inbox.unread > 0 ? ` (${inbox.unread} unread)` : ''}
+        </button>
+      </section>}
       {section === 'home' && !props.activeTable && <section className="club-profile">
         <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
       </section>}
@@ -331,6 +340,8 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'inbox' && <InboxSheet inbox={inbox} onClose={() => setPanel(undefined)}
+      onOpen={kind => setPanel(kind === 'night' || kind === 'club' || kind === 'club-update' ? 'clubs' : 'friends')}/>}
     {panel === 'tutorial' && <PokerTutorial playerId={props.guestId} onClose={() => setPanel(undefined)}
       onPractice={connected && !props.pending ? () => {
         setPanel(undefined);

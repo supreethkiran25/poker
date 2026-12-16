@@ -1,3 +1,4 @@
+import { acceptClubInvitation, inboxFor, notifyNewClubOwner, sendClubInvitation, updateInbox } from '../db/inbox.js';
 import { appearanceSchema, getAppearance, saveAppearance } from '../db/appearance.js';
 import { deleteTablePreset, saveTablePreset, tablePresets } from '../db/presets.js';
 import { completedSpectatorHand, spectatorInvite } from '../rooms/spectator.js';
@@ -230,6 +231,22 @@ export function registerSocketHandlers(io: Server): void {
       });
     });
 
+    const inboxCommand = z.discriminatedUnion('action', [
+      z.object({ action: z.literal('list') }),
+      z.object({ action: z.enum(['read', 'dismissed', 'accept-club']), id: z.string().min(1).max(80) }),
+    ]);
+    socket.on('inbox:command', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.INBOX_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ error: 'Please wait before refreshing.' });
+      const parsed = inboxCommand.safeParse(payload);
+      if (!parsed.success) return reply({ error: 'Invalid inbox request.' });
+      const playerId = sessionData.player.playerId;
+      if (parsed.data.action === 'accept-club') {
+        if (!CONFIG.CLUBS_ENABLED || !acceptClubInvitation(playerId, parsed.data.id)) return reply({ error: 'This club invitation is unavailable.' });
+      } else if (parsed.data.action !== 'list') updateInbox(playerId, parsed.data.id, parsed.data.action);
+      reply({ events: inboxFor(playerId) });
+    });
+
     socket.on('appearance:save', (payload: unknown, reply: unknown) => {
       if (!CONFIG.APPEARANCE_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
       if (!checkRateLimit()) return reply({ ok: false });
@@ -321,6 +338,7 @@ export function registerSocketHandlers(io: Server): void {
       z.object({ action: z.literal('list') }),
       z.object({ action: z.literal('details'), clubId: z.uuid() }),
       z.object({ action: z.literal('create'), name: z.string().trim().min(2).max(40) }),
+      z.object({ action: z.literal('invite-friend'), clubId: z.uuid(), code: z.string().trim().toUpperCase().regex(/^[A-F0-9]{12}$/) }),
       z.object({ action: z.literal('schedule'), clubId: z.uuid(), startsAt: z.number().int(), config: RoomConfigSchema, guests: z.array(z.uuid()).max(100) }),
       z.object({ action: z.literal('rsvp'), clubId: z.uuid(), nightId: z.uuid(), response: z.enum(['going', 'maybe', 'declined']) }),
       z.object({ action: z.literal('join'), invitation: z.string().regex(/^[a-f0-9]{32}$/) }),
@@ -340,7 +358,11 @@ export function registerSocketHandlers(io: Server): void {
       else if (command.action === 'join') clubId = joinClub(playerId, command.invitation);
       else {
         clubId = command.clubId;
-        if (command.action === 'schedule' || command.action === 'rsvp') {
+        if (command.action === 'invite-friend') {
+          const recipient = CONFIG.INBOX_ENABLED && sendClubInvitation(playerId, clubId, command.code);
+          if (!recipient) return reply({ error: 'Only a club owner can invite an accepted friend.' });
+          io.to(`wallet:${recipient}`).emit('inbox:updated');
+        } else if (command.action === 'schedule' || command.action === 'rsvp') {
           if (!CONFIG.GAME_NIGHTS_ENABLED) return reply({ error: 'Game nights are unavailable.' });
           const changed = command.action === 'schedule'
             ? createGameNight(playerId, clubId, command.startsAt, command.config, command.guests)
@@ -358,6 +380,10 @@ export function registerSocketHandlers(io: Server): void {
           if (!manageClub(playerId, clubId, command.action, command.target)) {
             return reply({ error: 'This club change is unavailable. Owners must transfer ownership before leaving.' });
           }
+          if (command.action === 'transfer' && command.target && CONFIG.INBOX_ENABLED) {
+            notifyNewClubOwner(clubId, command.target);
+            io.to(`wallet:${command.target}`).emit('inbox:updated');
+          }
           if (command.action === 'leave') return reply({ clubs: clubsFor(playerId) });
         }
       }
@@ -365,6 +391,7 @@ export function registerSocketHandlers(io: Server): void {
       if (!details) return reply({ error: 'That club or invitation is unavailable.' });
       reply({ club: {
         ...details,
+        canInviteFriend: CONFIG.INBOX_ENABLED && details.owner,
         tables: details.tables.filter(table => {
           const room = roomManager.getRoomByCode(table.code);
           return room?.id === table.id && (!room.gameNightId || Boolean(gameNightFor(playerId, room.gameNightId)));
@@ -452,7 +479,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED, presetsAvailable: CONFIG.PRESETS_ENABLED, hostControlsAvailable: CONFIG.HOST_CONTROLS_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED, presetsAvailable: CONFIG.PRESETS_ENABLED, hostControlsAvailable: CONFIG.HOST_CONTROLS_ENABLED, inboxAvailable: CONFIG.INBOX_ENABLED });
       if (CONFIG.APPEARANCE_ENABLED) socket.emit('appearance:updated', getAppearance(playerId));
       sendWallet();
       if (room) {

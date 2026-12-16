@@ -181,6 +181,7 @@ export function App() {
       pending={game.roomRequest} error={game.errorNotification}
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
+      inboxSocket={game.inboxAvailable ? game.socket ?? undefined : undefined}
       statisticsAvailable={game.statisticsAvailable}
       appearance={game.appearance !== undefined ? appearance : undefined}
       saveAppearance={async settings => {

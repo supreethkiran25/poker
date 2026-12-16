@@ -50,6 +50,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [inboxAvailable, setInboxAvailable] = useState(false);
   const [appearance, setAppearance] = useState<Appearance | null>();
   const [hostControlsAvailable, setHostControlsAvailable] = useState(false);
   const [presetsAvailable, setPresetsAvailable] = useState(false);
@@ -183,7 +184,8 @@ export function useSocket() {
     socket.on('friends:invitation', () => soundManager.playInvitation());
     socket.on('appearance:updated', (settings: Appearance | null) => setAppearance(settings));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean; statisticsAvailable?: boolean; sitOutAvailable?: boolean; presetsAvailable?: boolean; hostControlsAvailable?: boolean }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean; statisticsAvailable?: boolean; sitOutAvailable?: boolean; presetsAvailable?: boolean; hostControlsAvailable?: boolean; inboxAvailable?: boolean }) => {
+      if (typeof data.inboxAvailable === 'boolean') setInboxAvailable(data.inboxAvailable);
       if (typeof data.hostControlsAvailable === 'boolean') setHostControlsAvailable(data.hostControlsAvailable);
       if (typeof data.presetsAvailable === 'boolean') setPresetsAvailable(data.presetsAvailable);
       if (typeof data.sitOutAvailable === 'boolean') setSitOutAvailable(data.sitOutAvailable);
@@ -653,6 +655,7 @@ export function useSocket() {
     sitOutAvailable,
     presetsAvailable,
     hostControlsAvailable,
+    inboxAvailable,
     appearance,
     updateProfile,
     playerId,

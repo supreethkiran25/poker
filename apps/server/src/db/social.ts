@@ -96,8 +96,11 @@ export function changeFriendship(playerId: string, code: string, action: FriendA
     if (unavailable) return 'This friend code is unavailable.';
     const total = db.prepare('SELECT COUNT(*) AS total FROM guest_friendships WHERE first_id = ? OR second_id = ?');
     if ([playerId, target].some(id => Number(total.get(id, id)?.total) >= 100)) return 'This guest cannot add more friends right now.';
-    db.prepare('INSERT INTO guest_friendships (first_id, second_id, requested_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    const request = db.prepare('INSERT INTO guest_friendships (first_id, second_id, requested_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
       .run(...ids, playerId);
+    if (Number(request.changes) === 1) {
+      db.prepare('DELETE FROM guest_inbox_receipts WHERE player_id = ? AND event_id = ?').run(target, `friend:${playerId}`);
+    }
   } else if (action === 'accept') {
     db.prepare('UPDATE guest_friendships SET accepted = 1 WHERE first_id = ? AND second_id = ? AND requested_by = ?')
       .run(...ids, target);

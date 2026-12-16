@@ -7,6 +7,7 @@ import { copyInvite } from '../utils/invite.js';
 type ClubSummary = { id: string; name: string; owner: boolean };
 type Club = ClubSummary & {
   invitation?: string;
+  canInviteFriend?: boolean;
   members: { id: string; name: string; owner: boolean; you: boolean }[];
   tables: { id: string; code: string }[];
   gameNights?: { id: string; startsAt: number; config: RoomConfig; roomCode: string | null; rsvp: string | null; going: number }[];
@@ -22,6 +23,7 @@ export function ClubsSheet({ socket, initialInvitation, onClose, onCreateTable, 
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
   const [club, setClub] = useState<Club>();
   const [name, setName] = useState('');
+  const [friendCode, setFriendCode] = useState('');
   const [invitation, setInvitation] = useState(initialInvitation);
   const [message, setMessage] = useState('');
   const [scheduling, setScheduling] = useState(false);
@@ -38,7 +40,7 @@ export function ClubsSheet({ socket, initialInvitation, onClose, onCreateTable, 
     try {
       const reply: Reply = await socket.timeout(4000).emitWithAck('clubs:command', { action, ...values });
       if ('error' in reply) setMessage(reply.error);
-      else if ('club' in reply) { setClub(reply.club); setScheduling(false); }
+      else if ('club' in reply) { setClub(reply.club); setScheduling(false); if (action === 'invite-friend') setMessage('Club invitation sent.'); }
       else { setClubs(reply.clubs); setClub(undefined); }
     } catch {
       setMessage('Could not update clubs. Check your connection and try again.');
@@ -72,6 +74,13 @@ export function ClubsSheet({ socket, initialInvitation, onClose, onCreateTable, 
           <button className="club-button" onClick={async () => setMessage(await copyInvite(link) ? 'Club link copied.' : link)}>Copy club link</button>
           <button className="club-button" disabled={busy} onClick={() => void command('rotate', { clubId: club.id })}>Replace club link</button>
         </>}
+        {club.canInviteFriend && <form className="club-form" onSubmit={event => {
+          event.preventDefault(); void command('invite-friend', { clubId: club.id, code: friendCode });
+        }}>
+          <label htmlFor="club-friend-code">Friend code</label>
+          <input id="club-friend-code" required maxLength={12} value={friendCode} onChange={event => setFriendCode(event.target.value)}/>
+          <button className="club-button" disabled={busy}>Invite friend to club</button>
+        </form>}
         <section className="club-profile"><h2>Club tables</h2>
           {onCreateTable && <button className="club-button club-primary" onClick={() => onCreateTable(club.id)}>Create club table</button>}
           {club.tables.map(table => <button className="club-button" key={table.id} disabled={!onJoinTable} onClick={() => onJoinTable?.(table.code)}>Join table {table.code}</button>)}

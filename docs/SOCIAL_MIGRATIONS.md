@@ -25,3 +25,7 @@ The presets migration adds `guest_table_presets` with one row per guest and pres
 Host controls are scoped to the live private table. Set `HOST_CONTROLS_ENABLED=true` to expose them outside development. A room lock prevents new admission while allowing seated guests to reconnect. A host may transfer the role to a connected guest. Removal is allowed between hands and returns chips through the existing wallet settlement path. Locks and removals expire with the room.
 
 The `guest_appearance` migration stores validated felt, card-back, suit-color, card-size and motion choices by persistent guest ID. Set `APPEARANCE_ENABLED=true` to enable the profile control explicitly. Guests without a saved choice retain the classic appearance.
+
+The inbox migration adds per-guest read and dismissal receipts and recipient-scoped club invitations. The inbox also reads active friend requests, private-table invitations, and game-night reminders from their persisted source records. The reminder window opens 24 hours before the scheduled time. `INBOX_ENABLED=true` enables the inbox explicitly. Browser push is independent of these in-app records.
+
+Club ownership changes also create a recipient-only update that expires after 30 days. Sound volume, individual cues, haptics and tutorial progress are browser preferences. The tutorial resumes on the same browser under the same guest identity.

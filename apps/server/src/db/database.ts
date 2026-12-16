@@ -1,3 +1,4 @@
+import { migrateInbox } from './inbox.js';
 import { migrateAppearance } from './appearance.js';
 import { migratePresets } from './presets.js';
 import { createHash } from 'node:crypto';
@@ -129,6 +130,7 @@ function initDatabase(database: Storage): void {
   migrateGameNights(database);
   migratePresets(database);
   migrateAppearance(database);
+  migrateInbox(database);
   if (usesPostgres) {
     database.exec("ALTER TABLE hands ADD COLUMN IF NOT EXISTS showdown_hands TEXT DEFAULT '[]'");
     return;
