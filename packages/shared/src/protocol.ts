@@ -19,6 +19,7 @@ export const RoomConfigSchema = z.object({
 
 export const CreateRoomSchema = z.object({
   clubId: z.uuid().optional(),
+  gameNightId: z.uuid().optional(),
   hostName: z.string().trim().min(1).max(25),
   avatar: z.string().min(1).max(32).default('avatar-1'),
   config: RoomConfigSchema.optional(),

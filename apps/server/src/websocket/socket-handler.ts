@@ -1,3 +1,4 @@
+import { createGameNight, gameNightFor, listGameNights, respondToGameNight, setGameNightTable } from '../db/game-nights.js';
 import { clubDetails, clubsFor, createClub, isClubMember, joinClub, linkClubTable, manageClub, ownsClub } from '../db/clubs.js';
 import { changeFriendship, createTableInvite, dismissTableInvite, friendsSnapshot, readTableInvite } from '../db/social.js';
 import { CONFIG } from '../config.js';
@@ -5,6 +6,7 @@ import { z } from 'zod';
 import type { Server, Socket } from 'socket.io';
 import {
   CreateRoomSchema,
+  RoomConfigSchema,
   JoinRoomSchema,
   PlayerReadySchema,
   StartGameSchema,
@@ -264,7 +266,7 @@ export function registerSocketHandlers(io: Server): void {
       }
       const invite = readTableInvite(playerId, input.data.id);
       const room = invite && roomManager.getRoomByCode(invite.roomCode);
-      if (!invite || !room || room.id !== invite.roomId || !room.players.has(invite.senderId) || (room.clubId && !isClubMember(room.clubId, playerId))) {
+      if (!invite || !room || room.id !== invite.roomId || !room.players.has(invite.senderId) || (room.clubId && !isClubMember(room.clubId, playerId)) || (room.gameNightId && !gameNightFor(playerId, room.gameNightId))) {
         return reply({ error: 'That table invitation is no longer available.' });
       }
       reply({ roomCode: room.code });
@@ -274,6 +276,8 @@ export function registerSocketHandlers(io: Server): void {
       z.object({ action: z.literal('list') }),
       z.object({ action: z.literal('details'), clubId: z.uuid() }),
       z.object({ action: z.literal('create'), name: z.string().trim().min(2).max(40) }),
+      z.object({ action: z.literal('schedule'), clubId: z.uuid(), startsAt: z.number().int(), config: RoomConfigSchema, guests: z.array(z.uuid()).max(100) }),
+      z.object({ action: z.literal('rsvp'), clubId: z.uuid(), nightId: z.uuid(), response: z.enum(['going', 'maybe', 'declined']) }),
       z.object({ action: z.literal('join'), invitation: z.string().regex(/^[a-f0-9]{32}$/) }),
       z.object({ action: z.enum(['transfer', 'remove', 'leave', 'rotate']), clubId: z.uuid(), target: z.uuid().optional() }),
     ]);
@@ -291,7 +295,14 @@ export function registerSocketHandlers(io: Server): void {
       else if (command.action === 'join') clubId = joinClub(playerId, command.invitation);
       else {
         clubId = command.clubId;
-        if (command.action !== 'details') {
+        if (command.action === 'schedule' || command.action === 'rsvp') {
+          if (!CONFIG.GAME_NIGHTS_ENABLED) return reply({ error: 'Game nights are unavailable.' });
+          const changed = command.action === 'schedule'
+            ? createGameNight(playerId, clubId, command.startsAt, command.config, command.guests)
+            : gameNightFor(playerId, command.nightId)?.club_id === clubId &&
+              respondToGameNight(playerId, command.nightId, command.response);
+          if (!changed) return reply({ error: 'That game night could not be updated.' });
+        } else if (command.action !== 'details') {
           const authorized = command.action === 'leave' ? isClubMember(clubId, playerId) : ownsClub(clubId, playerId);
           if (!authorized) return reply({ error: 'This club change is unavailable.' });
           const target = command.action === 'leave' ? playerId : command.target;
@@ -307,7 +318,16 @@ export function registerSocketHandlers(io: Server): void {
       }
       const details = clubId && clubDetails(playerId, clubId);
       if (!details) return reply({ error: 'That club or invitation is unavailable.' });
-      reply({ club: { ...details, tables: details.tables.filter(table => roomManager.getRoomByCode(table.code)?.id === table.id) } });
+      reply({ club: {
+        ...details,
+        tables: details.tables.filter(table => {
+          const room = roomManager.getRoomByCode(table.code);
+          return room?.id === table.id && (!room.gameNightId || Boolean(gameNightFor(playerId, room.gameNightId)));
+        }),
+        gameNights: CONFIG.GAME_NIGHTS_ENABLED ? listGameNights(playerId, details.id).map(night => ({
+          ...night, roomCode: night.roomCode && roomManager.getRoomByCode(night.roomCode)?.id === night.roomId ? night.roomCode : null,
+        })) : undefined,
+      } });
     });
 
     function roomSnapshot(room: Room) {
@@ -428,13 +448,23 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('error:notification', { code: 'CLUB_REQUIRED', message: 'Club membership is required.' });
         return;
       }
-      const buyIn = parsed.data.buyIn ?? parsed.data.config?.startingChips ?? DEFAULT_ROOM_CONFIG.startingChips;
-      const room = roomManager.createRoom(playerId, sessionData.player.name, sessionData.player.avatar, parsed.data.config, buyIn);
+      const nightId = parsed.data.gameNightId;
+      const night = nightId ? gameNightFor(playerId, nightId) : undefined;
+      if (nightId && (!CONFIG.GAME_NIGHTS_ENABLED || !clubId || !ownsClub(clubId, playerId) || !night ||
+        night.club_id !== clubId || Number(night.starts_at) > Date.now() || (night.room_id && roomManager.getRoomById(night.room_id)))) {
+        socket.emit('error:notification', { code: 'GAME_NIGHT_UNAVAILABLE', message: 'That scheduled table cannot be opened now.' });
+        return;
+      }
+      const config = night ? RoomConfigSchema.parse(JSON.parse(night.config)) : parsed.data.config;
+      const buyIn = (night ? config?.startingChips : parsed.data.buyIn ?? config?.startingChips) ?? DEFAULT_ROOM_CONFIG.startingChips;
+      const room = roomManager.createRoom(playerId, sessionData.player.name, sessionData.player.avatar, config, buyIn);
       try {
         if (clubId) {
           room.clubId = clubId;
+          room.gameNightId = night?.id;
           linkClubTable(clubId, room.id, room.code);
         }
+        if (night && clubId) setGameNightTable(night.id, clubId, room);
         fundSeat(playerId, room.id, buyIn, 'Entry');
       } catch (error) {
         roomManager.removeRoom(room.code);
@@ -538,7 +568,8 @@ export function registerSocketHandlers(io: Server): void {
         return;
       }
 
-      if (room.clubId && (!handshakeComplete || !isClubMember(room.clubId, sessionData.player.playerId))) {
+      if ((room.clubId && (!handshakeComplete || !isClubMember(room.clubId, sessionData.player.playerId))) ||
+        (room.gameNightId && !gameNightFor(sessionData.player.playerId, room.gameNightId))) {
         socket.emit('error:notification', { code: 'CLUB_REQUIRED', message: 'Club membership is required.' });
         return;
       }

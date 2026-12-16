@@ -81,7 +81,7 @@ test('an accepted friend can send a live private-table invitation', async ({ bro
   }
 });
 
-test('a private club can share a club link and seat a member at its table', async ({ browser, baseURL }, testInfo) => {
+test('club members can RSVP and join a scheduled table after the host opens it', async ({ browser, baseURL }, testInfo) => {
   const desktop = await browser.newContext();
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   try {
@@ -111,19 +111,33 @@ test('a private club can share a club link and seat a member at its table', asyn
     await member.getByRole('button', { name: 'Join club', exact: true }).click();
     const memberClub = member.getByRole('dialog', { name: 'Wednesday Hold’em' });
     await expect(memberClub.getByText('Cameron · Owner')).toBeVisible();
-    await ownerClub.getByRole('button', { name: 'Create club table' }).click();
-    await owner.getByRole('dialog', { name: 'Create a private table' }).getByRole('button', { name: 'Create table', exact: true }).click();
-    await expect(owner.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
-    const tableCode = new URL(owner.url()).pathname.split('/').at(-1)!;
-    const preview = await member.request.get(`${baseURL}/api/rooms/${tableCode}`);
-    expect(preview.status()).toBe(404);
+    await ownerClub.getByRole('button', { name: 'All clubs' }).click();
+    await owner.getByRole('button', { name: 'Wednesday Hold’em', exact: true }).click();
+    await ownerClub.getByRole('button', { name: 'Schedule game', exact: true }).click();
+    await ownerClub.getByLabel('Game name').fill('Wednesday Game Night');
+    const startsAt = Date.now() + 12000;
+    const localTime = new Date(startsAt - new Date(startsAt).getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    await ownerClub.getByLabel('Starts at').fill(localTime);
+    await ownerClub.getByRole('button', { name: 'Save game night' }).click();
+    await expect(ownerClub.getByText('Wednesday Game Night', { exact: true })).toBeVisible();
+    await expect(ownerClub.getByRole('button', { name: 'Open scheduled table' })).toHaveCount(0);
     await memberClub.getByRole('button', { name: 'All clubs' }).click();
     await member.getByRole('button', { name: 'Wednesday Hold’em', exact: true }).click();
-    await expect(memberClub.getByRole('button', { name: `Join table ${tableCode}` })).toBeVisible();
-    const screenshot = await member.screenshot({ path: testInfo.outputPath('club-mobile.png') });
-    await testInfo.attach('Private club on mobile', { body: screenshot, contentType: 'image/png' });
-    await memberClub.getByRole('button', { name: `Join table ${tableCode}` }).click();
-    await expect(member.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+    await memberClub.getByRole('button', { name: 'Going', exact: true }).click();
+    await expect(memberClub.getByRole('button', { name: 'Going', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const screenshot = await member.screenshot({ path: testInfo.outputPath('game-night-mobile.png') });
+    await testInfo.attach('Game night and RSVP on mobile', { body: screenshot, contentType: 'image/png' });
+    await expect.poll(() => Date.now(), { timeout: 15000 }).toBeGreaterThanOrEqual(startsAt);
+    await ownerClub.getByRole('button', { name: 'All clubs' }).click();
+    await owner.getByRole('button', { name: 'Wednesday Hold’em', exact: true }).click();
+    await ownerClub.getByRole('button', { name: 'Open scheduled table' }).click();
+    await expect(owner.getByRole('heading', { name: 'Wednesday Game Night' })).toBeVisible();
+    const tableCode = new URL(owner.url()).pathname.split('/').at(-1)!;
+    expect((await member.request.get(`${baseURL}/api/rooms/${tableCode}`)).status()).toBe(404);
+    await memberClub.getByRole('button', { name: 'All clubs' }).click();
+    await member.getByRole('button', { name: 'Wednesday Hold’em', exact: true }).click();
+    await memberClub.getByRole('button', { name: 'Join scheduled table' }).click();
+    await expect(member.getByRole('heading', { name: 'Wednesday Game Night' })).toBeVisible();
     await expect(member).toHaveURL(owner.url());
   } finally {
     await desktop.close();

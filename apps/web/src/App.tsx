@@ -170,6 +170,7 @@ export function App() {
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
       clubsSocket={game.clubsAvailable ? game.socket ?? undefined : undefined}
       onCreateClubTable={clubId => { setCreateClubId(clubId); setPanel('create'); }}
+      onOpenGameNight={(clubId, nightId, config) => game.createRoom(game.playerName, config, undefined, config.startingChips, clubId, nightId)}
       onOpenCreate={() => { setCreateClubId(undefined); setPanel('create'); }} onOpenJoin={() => setPanel('join')}
       onReconnect={game.reconnect} onRecoverGuest={game.recoverGuest} onStartNewGuest={() => { setGuestReady(false); game.startNewGuest(); }}
       guestReady={guestReady} onGuestReady={enterGuest} inviteCode={roomState ? '' : inviteCode}

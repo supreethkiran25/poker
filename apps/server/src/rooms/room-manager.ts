@@ -42,6 +42,7 @@ export interface RoomPlayer {
 export class Room {
   public isPractice = false;
   public clubId?: string;
+  public gameNightId?: string;
   public actionRevision = 0;
   public id: string;
   public code: string;

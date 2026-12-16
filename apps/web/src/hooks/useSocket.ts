@@ -441,7 +441,7 @@ export function useSocket() {
   }, [roomState]);
 
   const createRoom = useCallback(
-    (hostName: string, config?: RoomConfig, selectedAvatar?: string, buyIn?: number, clubId?: string) => {
+    (hostName: string, config?: RoomConfig, selectedAvatar?: string, buyIn?: number, clubId?: string, gameNightId?: string) => {
       if (!beginRequest('create')) return;
       const av = selectedAvatar || avatar;
       setPlayerName(hostName);
@@ -455,6 +455,7 @@ export function useSocket() {
         config,
         buyIn,
         clubId,
+        gameNightId,
       });
     },
     [avatar, beginRequest]

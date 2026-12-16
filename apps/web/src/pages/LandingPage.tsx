@@ -3,7 +3,7 @@ import type { Socket } from 'socket.io-client';
 import { FriendsSheet } from '../components/FriendsSheet.js';
 import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity as ActivityIcon, ArrowRight, BookOpen, CircleHelp, Coins, House, LogIn, Plus, Settings2, Spade, Trophy, UserRound } from 'lucide-react';
-import { formatChips, type BotDifficulty } from '@poker/shared';
+import { formatChips, type BotDifficulty, type RoomConfig } from '@poker/shared';
 import type { Activity, ConnectionState, RoomRequest } from '../hooks/useSocket.js';
 import { soundManager } from '../audio/sound-manager.js';
 import { useAccountWallet } from '../utils/accountWallet.js';
@@ -26,6 +26,7 @@ interface LandingProps {
   friendsSocket?: Socket;
   clubsSocket?: Socket;
   onCreateClubTable?: (id: string) => void;
+  onOpenGameNight?: (clubId: string, nightId: string, config: RoomConfig) => void;
   onJoinFriendTable?: (code: string) => void;
   playerName: string;
   avatar: string;
@@ -271,6 +272,10 @@ export function LandingPage(props: LandingProps) {
     {panel === 'clubs' && props.clubsSocket && <ClubsSheet socket={props.clubsSocket}
       initialInvitation={new URLSearchParams(location.search).get('club') ?? ''}
       onCreateTable={props.activeTable ? undefined : id => { setPanel(undefined); props.onCreateClubTable?.(id); }}
+      onOpenGameNight={props.activeTable ? undefined : (clubId, nightId, config) => {
+        setPanel(undefined);
+        props.onOpenGameNight?.(clubId, nightId, config);
+      }}
       onJoinTable={props.activeTable ? undefined : code => { setPanel(undefined); props.onJoinFriendTable?.(code); }}
       onClose={() => setPanel(undefined)}/>}
     {panel === 'friends' && props.friendsSocket && <FriendsSheet socket={props.friendsSocket}
