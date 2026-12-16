@@ -15,6 +15,7 @@ interface LobbyViewProps {
   speakingPeers?: Record<string, boolean>;
   onToggleMute?: () => void;
   onToggleReady: (ready: boolean) => void;
+  starting?: boolean;
   onStartGame: () => void;
   onLeaveRoom: () => void;
   onMinimize: () => void;
@@ -27,7 +28,7 @@ interface LobbyViewProps {
 
 export function LobbyView({
   roomState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
-  onToggleReady, onStartGame, onLeaveRoom, onMinimize, onAddBot, onRemoveBot, onFillBots, onClearBots, connected = true,
+  onToggleReady, onStartGame, onLeaveRoom, onMinimize, onAddBot, onRemoveBot, onFillBots, onClearBots, connected = true, starting = false,
 }: LobbyViewProps) {
   const [panel, setPanel] = useState<'invite' | 'bots' | 'leave'>();
   const [copied, setCopied] = useState('');
@@ -73,7 +74,7 @@ export function LobbyView({
         {onToggleMute && <button className="club-button" onClick={onToggleMute}>{isVoiceActive && !isMuted ? <Mic size={18}/> : <MicOff size={18}/>} {isVoiceActive && !isMuted ? 'Mute microphone' : 'Enable microphone'}</button>}
         {me?.isHost ? <>
           <button className="club-button" disabled={!connected} onClick={() => setPanel('bots')}><Bot size={18}/> Manage bots</button>
-          <button className="club-button club-primary" disabled={!canStart} onClick={onStartGame}><Play size={18}/> Start game</button>
+          <button className="club-button club-primary" disabled={!canStart || starting} onClick={onStartGame}><Play size={18}/> {starting ? 'Starting…' : 'Start game'}</button>
           {!canStart && <p>At least two connected players must be ready.</p>}
         </> : <button className="club-button club-primary" disabled={!connected} aria-pressed={Boolean(me?.isReady)} onClick={() => onToggleReady(!me?.isReady)}><Check size={18}/> {me?.isReady ? 'Ready ✓' : 'I’m ready'}</button>}
       </section>

@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AlertCircle, WifiOff } from 'lucide-react';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
 import { useSocket } from './hooks/useSocket.js';
 import { useVoiceChat } from './hooks/useVoiceChat.js';
 import { LandingPage, guestOnboarded } from './pages/LandingPage.js';
 import { parseRoomCode } from './utils/invite.js';
+import { appLifecycle } from './utils/appLifecycle.js';
+import { browsingPath, isMobileLayout, isTouchLayout, restoreDestinationScroll, tableReturnPath, useMobileLayout } from './utils/mobileNavigation.js';
 import type { RoomConfig } from '@poker/shared';
 
 const CreateRoomModal = lazy(() => import('./components/CreateRoomModal.js').then(module => ({ default: module.CreateRoomModal })));
@@ -17,6 +19,7 @@ const routeInvite = () => location.pathname.startsWith('/room/') ? parseRoomCode
 
 export function App() {
   const game = useSocket();
+  const mobile = useMobileLayout();
   const applyUpdate = useAppUpdate();
   const { roomState, gameState, playerId, connection } = game;
   const roomCode = roomState?.code;
@@ -27,6 +30,8 @@ export function App() {
   const [guestReady, setGuestReady] = useState(() => guestOnboarded() || Boolean(
     localStorage.getItem('poker_session_token') && !['', 'Player'].includes(localStorage.getItem('poker_player_name') ?? ''),
   ));
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const autoInvite = useRef('');
   const [chatOpen, setChatOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [lastRead, setLastRead] = useState('');
@@ -38,6 +43,13 @@ export function App() {
 
   useEffect(() => {
     const onPop = () => {
+      if (isMobileLayout() && roomCode) {
+        setChatOpen(false);
+        const showingTable = location.pathname === `/room/${roomCode}`;
+        setMinimized(!showingTable);
+        if (!showingTable) restoreDestinationScroll(browsingPath());
+        return;
+      }
       if (roomCode && !minimized) {
         history.replaceState({}, '', `/room/${roomCode}`);
         return;
@@ -63,6 +75,43 @@ export function App() {
     sessionStorage.setItem(`pokercircle_read_${roomCode}`, lastMessage);
   }, [chatOpen, roomCode, lastMessage]);
 
+  useEffect(() => {
+    const updateNetwork = () => setOnline(navigator.onLine);
+    window.addEventListener('online', updateNetwork);
+    window.addEventListener('offline', updateNetwork);
+    return () => {
+      window.removeEventListener('online', updateNetwork);
+      window.removeEventListener('offline', updateNetwork);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTouchLayout() || !inviteCode || !guestReady || !game.isConnected || roomCode ||
+        autoInvite.current === inviteCode || game.roomRequest || panel) return;
+    autoInvite.current = inviteCode;
+    game.joinRoom(inviteCode, game.playerName);
+    setPanel('join');
+  }, [inviteCode, guestReady, game.isConnected, roomCode, game.roomRequest, game.joinRoom, game.playerName, panel]);
+
+  useEffect(() => {
+    const recover = () => {
+      if (!document.hidden && navigator.onLine && game.connection === 'disconnected') game.reconnect();
+    };
+    document.addEventListener('visibilitychange', recover);
+    window.addEventListener('online', recover);
+    return () => {
+      document.removeEventListener('visibilitychange', recover);
+      window.removeEventListener('online', recover);
+    };
+  }, [game.connection, game.reconnect]);
+
+  const lifecycle = appLifecycle({
+    connection, online, room: Boolean(roomState), minimized, guest: guestReady,
+    phase: gameState?.phase, myTurn: gameState?.activePlayerId === playerId,
+    request: game.roomRequest, unavailable: Boolean(inviteCode && game.errorNotification && !roomState),
+  });
+  const restoringSeat = mobile && !roomState && ['connecting','restoring'].includes(connection)
+    && Boolean(localStorage.getItem('poker_active_room_code'));
   const openChat = chatEnabled ? () => setChatOpen(true) : undefined;
   const connectionMessages = {
     connecting: 'Connecting…',
@@ -83,8 +132,10 @@ export function App() {
     onMinimize: () => {
       setChatOpen(false);
       setMinimized(true);
-      history.replaceState({}, '', '/');
-      window.scrollTo(0, 0);
+      const path = isMobileLayout() ? tableReturnPath() : '/';
+      history.replaceState({}, '', path);
+      if (isMobileLayout()) restoreDestinationScroll(path);
+      else window.scrollTo(0, 0);
     },
     onAddBot: game.addBot,
     onRemoveBot: game.removeBot,
@@ -101,17 +152,19 @@ export function App() {
     game.createRoom(name, config, undefined, buyIn);
   }
 
-  return <div className="min-h-dvh">
-    {connection !== 'connected' && <div className="app-connection" role="status">
-      <WifiOff size={15}/> {connectionMessages[connection]}
+  return <div className="min-h-dvh" data-app-state={lifecycle}>
+    {(!online || connection !== 'connected') && <div className="app-connection" role="status">
+      <WifiOff size={15}/> {online ? (connection === 'connected' ? '' : connectionMessages[connection]) : 'Offline. Reconnecting when you’re back online…'}
       {connection === 'disconnected' && roomCode && <button onClick={game.reconnect}>Reconnect</button>}
     </div>}
     {(game.errorNotification || voice.micError) && (!panel || voice.micError) &&
       <div className="app-error" role="alert"><AlertCircle size={17}/>{game.errorNotification || voice.micError}</div>}
     {!roomState && game.isConnected && applyUpdate && <div className="app-connection" role="status">PokerCircle update available <button onClick={applyUpdate}>Update</button></div>}
-    {(!roomState || minimized) && <LandingPage
+    {!restoringSeat && <div hidden={Boolean(roomState && !minimized)}><LandingPage
       playerName={game.playerName} avatar={game.avatar} connection={connection}
       updateProfile={game.updateProfile} loadActivity={game.loadActivity} submitFeedback={game.submitFeedback} voiceAvailable={game.voiceAvailable}
+      pending={game.roomRequest} error={game.errorNotification}
+      autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
       onOpenCreate={() => setPanel('create')} onOpenJoin={() => setPanel('join')}
       onReconnect={game.reconnect} onStartNewGuest={game.startNewGuest}
@@ -119,28 +172,31 @@ export function App() {
       activeTable={roomState ? {
         title: game.practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`,
         resume: () => {
-          history.replaceState({}, '', `/room/${roomState.code}`);
+          const path = `/room/${roomState.code}`;
+          if (isMobileLayout()) history.pushState({}, '', path);
+          else history.replaceState({}, '', path);
           setMinimized(false);
           window.scrollTo(0, 0);
         },
       } : undefined}
-    />}
+    /></div>}
     {roomState && !minimized && <Suspense fallback={<p className="app-loading" role="status">Loading table…</p>}>
       {(!gameState || gameState.phase === 'WAITING_FOR_PLAYERS') ?
         <LobbyView roomState={roomState} myPlayerId={playerId} {...voiceControls} {...tableControls}
-          connected={game.isConnected} onToggleReady={game.toggleReady} onStartGame={game.startGame} /> :
+          connected={game.isConnected && online} starting={game.roomRequest === 'start'} onToggleReady={game.toggleReady} onStartGame={game.startGame} /> :
         <PokerTable roomState={roomState} gameState={gameState} myPlayerId={playerId} {...voiceControls} {...tableControls}
-          practice={game.practice} actionBlocked={game.actionPending || !game.isConnected}
+          practice={game.practice} actionBlocked={game.actionPending || !game.isConnected || !online}
+          actionPending={game.actionPending} leaving={game.roomRequest === 'leave'}
           tableAlerts={game.tableAlerts} onAction={game.sendAction} onOpenChat={openChat}
           onRebuyChips={game.rebuyChips} onReadyForNextHand={game.readyForNextHand} onDealNextHand={game.dealNextHand}
           onUpdateConfig={game.updateRoomConfig} unreadChatCount={unreadCount} />}
       {chatEnabled && <ChatAndReactions messages={game.chatMessages} reactions={game.floatingReactions}
         reactionsEnabled={roomState.config.reactionsEnabled} connected={game.isConnected} onSendMessage={game.sendChat} onSendReaction={game.sendReaction} isOpen={chatOpen} onClose={() => setChatOpen(false)} />}
     </Suspense>}
-    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal initialName={game.playerName} connected={game.isConnected} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
+    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal initialName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'create'} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
       onClose={() => setPanel(undefined)} onCreate={create} /></Suspense>}
     {panel === 'join' && !roomState && <Suspense fallback={null}><JoinTableModal initialCode={inviteCode}
-      playerName={game.playerName} connected={game.isConnected} error={game.errorNotification}
+      playerName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'join'} error={game.errorNotification}
       onClose={() => setPanel(undefined)} onJoin={(code, name, buyIn) => game.joinRoom(code, name, undefined, buyIn)}/></Suspense>}
   </div>;
 }

@@ -1,10 +1,11 @@
-import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity as ActivityIcon, ArrowRight, BookOpen, CircleHelp, Coins, House, LogIn, Plus, Settings2, Spade, Trophy, UserRound } from 'lucide-react';
 import { formatChips, type BotDifficulty } from '@poker/shared';
-import type { Activity, ConnectionState } from '../hooks/useSocket.js';
+import type { Activity, ConnectionState, RoomRequest } from '../hooks/useSocket.js';
 import { soundManager } from '../audio/sound-manager.js';
 import { useAccountWallet } from '../utils/accountWallet.js';
 import { Sheet } from '../components/ui/Sheet.js';
+import { isMobileLayout, restoreDestinationScroll } from '../utils/mobileNavigation.js';
 import './club.css';
 
 const Rules = lazy(() => import('../components/RulesModal.js').then(module => ({ default: module.RulesModal })));
@@ -32,6 +33,9 @@ interface LandingProps {
   onReconnect: () => void;
   onStartNewGuest: () => void;
   guestReady: boolean;
+  pending?: RoomRequest;
+  error?: string | null;
+  autoInvite?: boolean;
   inviteCode: string;
   activeTable?: { title: string; resume: () => void };
   onGuestReady: () => void;
@@ -75,7 +79,7 @@ function GuestForm({ name, avatar, isNew, enabled, update, done }: {
   </form>;
 }
 
-function Practice({ onClose, play, enabled }: { onClose: () => void; play: LandingProps['onQuickPlayBots']; enabled: boolean }) {
+function Practice({ onClose, play, enabled, pending, error }: { onClose: () => void; play: LandingProps['onQuickPlayBots']; enabled: boolean; pending: boolean; error?: string | null }) {
   const [opponents, setOpponents] = useState(3);
   const [difficulty, setDifficulty] = useState<BotDifficulty | 'mixed'>('mixed');
   const [stack, setStack] = useState(10000);
@@ -89,7 +93,8 @@ function Practice({ onClose, play, enabled }: { onClose: () => void; play: Landi
     </select>
     <label htmlFor="practice-stack">Starting stack</label>
     <input id="practice-stack" type="number" min={100} max={100000000} value={stack} onChange={event => setStack(Number(event.target.value))} required />
-    <button className="club-button club-primary" disabled={!enabled}>Start practice <ArrowRight size={18}/></button>
+    {error && <p role="alert">{error}</p>}
+    <button className="club-button club-primary" disabled={!enabled || pending}>{pending ? 'Starting…' : 'Start practice'} <ArrowRight size={18}/></button>
   </form></Sheet>;
 }
 
@@ -155,10 +160,22 @@ export function LandingPage(props: LandingProps) {
   const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
+  const inviteOnboarding = useRef('');
+  useEffect(() => {
+    if (!props.autoInvite || props.inviteCode === inviteOnboarding.current) return;
+    inviteOnboarding.current = props.inviteCode;
+    setQueued(() => () => {});
+  }, [props.autoInvite, props.inviteCode]);
+  const hasActiveTable = Boolean(props.activeTable);
+  useEffect(() => {
+    if (hasActiveTable) setPanel(undefined);
+  }, [hasActiveTable]);
   useEffect(() => {
     const read = () => {
       setSection(readSection());
       setPanel(undefined);
+      setQueued(null);
+      if (isMobileLayout()) restoreDestinationScroll(location.pathname);
     };
     window.addEventListener('popstate', read);
     return () => window.removeEventListener('popstate', read);
@@ -166,9 +183,11 @@ export function LandingPage(props: LandingProps) {
 
   function navigate(path: string) {
     if (location.pathname === path) return;
+    if (isMobileLayout()) sessionStorage.setItem(`pokercircle_scroll_${location.pathname}`, String(window.scrollY));
     history.pushState({}, '', path);
     setSection(readSection());
-    window.scrollTo(0, 0);
+    if (isMobileLayout()) restoreDestinationScroll(path);
+    else window.scrollTo(0, 0);
   }
 
   function start(callback: () => void) {
@@ -182,7 +201,7 @@ export function LandingPage(props: LandingProps) {
   </div>;
 
   return <div className="club-shell">
-    <aside className="club-rail">
+    <aside className="club-rail" data-onboarding={Boolean(queued)}>
       <button className="club-brand" onClick={() => navigate('/')}><span><Spade size={22} fill="currentColor"/></span>PokerCircle</button>
       <nav aria-label="Main navigation">
         {destinations.map(({id, label, icon: Icon, path}) => <button key={id} className="club-nav" aria-current={section === id ? 'page' : undefined} onClick={() => navigate(path)}><Icon size={20}/>{label}</button>)}
@@ -224,7 +243,7 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
-    {panel === 'practice' && <Practice onClose={() => setPanel(undefined)} play={(...args) => { props.onQuickPlayBots(...args); setPanel(undefined); }} enabled={connected}/>}
+    {panel === 'practice' && <Practice onClose={() => setPanel(undefined)} play={props.onQuickPlayBots} enabled={connected} pending={props.pending === 'practice'} error={props.error}/>}
     {panel === 'rules' && <Suspense fallback={null}><Rules onClose={() => setPanel(undefined)}/></Suspense>}
     {panel === 'privacy' && <Sheet title="Privacy" onClose={() => setPanel(undefined)}><p>Your browser stores a guest session and local preferences. The server stores your guest profile, credit transactions and completed hand history. Other players at your table can see your display name and avatar.</p><p>Table chat stays in server memory while a table is open. Feedback is stored with your guest identity and app version. Voice, when available, uses your microphone only after you enable it.</p><p>Chips are free, non-redeemable virtual credits. Balances from older browser-only wallets are excluded from the server wallet.</p></Sheet>}
     {panel === 'help' && <Sheet title="Help" onClose={() => setPanel(undefined)}><p>Use the five-digit code to join a private table. Reopen PokerCircle on the same browser to resume your seat after a connection drop.</p><p>To install, look for Install in your browser menu. On iPhone, open Share in Safari and choose Add to Home Screen.</p><p>Build {__APP_VERSION__}</p></Sheet>}

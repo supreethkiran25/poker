@@ -1,3 +1,4 @@
+import { TableUtility } from './ui/TableUtility.js';
 import React, { useEffect, useState } from 'react';
 import {
   X,
@@ -107,6 +108,7 @@ export const HandHistoryModal: React.FC<HandHistoryModalProps> = ({
   };
 
   return (
+    <TableUtility title="Hand history" onClose={onClose}>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2.5 sm:p-4 animate-fade-in overflow-y-auto">
       <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-4 sm:p-6 max-w-2xl w-full shadow-2xl flex flex-col max-h-[90vh]">
         {/* Top Header with Back button & Title */}
@@ -374,5 +376,6 @@ export const HandHistoryModal: React.FC<HandHistoryModalProps> = ({
         </div>
       </div>
     </div>
+    </TableUtility>
   );
 };

@@ -10,12 +10,13 @@ interface Props {
   ledgerSummary?: RoomLedgerSummary;
   practice?: boolean;
   onClose: () => void;
+  pending?: boolean;
   onConfirmLeave: () => void;
 }
 
 const signed = (amount: number) => (amount > 0 ? '+' : '') + formatChips(amount);
 
-export function GameSummaryModal({ mode, roomCode, myPlayerId, ledger, ledgerSummary, practice, onClose, onConfirmLeave }: Props) {
+export function GameSummaryModal({ mode, roomCode, myPlayerId, ledger, ledgerSummary, practice, pending, onClose, onConfirmLeave }: Props) {
   const [copyState, setCopyState] = useState('');
   const leaving = mode === 'LEAVING';
   const mine = ledger?.find(row => row.playerId === myPlayerId);
@@ -30,7 +31,7 @@ export function GameSummaryModal({ mode, roomCode, myPlayerId, ledger, ledgerSum
     }
   }
 
-  return <Sheet title={leaving ? 'Leave table?' : 'Table summary'} onClose={onClose}>
+  return <Sheet dismissible={!leaving} title={leaving ? 'Leave table?' : 'Table summary'} onClose={onClose}>
     {leaving && <p>{practice ? 'Practice chips are separate from your wallet.' : ledgerSummary?.currentPot ? 'Leaving folds your hand. Your remaining chips return when the hand settles.' : 'Your remaining chips return to your wallet.'}</p>}
     {mine && <dl className="club-summary-values">
       <div><dt>Your stack</dt><dd>{formatChips(mine.currentChips)}</dd></div>
@@ -48,7 +49,7 @@ export function GameSummaryModal({ mode, roomCode, myPlayerId, ledger, ledgerSum
     </section>}
     {leaving && <div className="club-dialog-actions">
       <button className="club-button" onClick={onClose}>Stay at table</button>
-      <button className="club-button club-danger" onClick={onConfirmLeave}>Confirm and leave table</button>
+      <button className="club-button club-danger" disabled={pending} onClick={onConfirmLeave}>{pending ? 'Leaving…' : 'Confirm and leave table'}</button>
     </div>}
   </Sheet>;
 }

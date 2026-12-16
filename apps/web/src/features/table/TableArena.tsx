@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Bot, Radio, WifiOff } from 'lucide-react';
 import { formatChips, type Card, type GamePublicState, type PlayerPublicState } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
@@ -43,6 +43,16 @@ function Seat({ player, game, local, talking }: {
   </div>;
 }
 
+function TurnCountdown({ endsAt }: { endsAt: number }) {
+  const remaining = () => Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+  const [seconds, setSeconds] = useState(remaining);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(remaining()), 250);
+    return () => window.clearInterval(timer);
+  }, [endsAt]);
+  return <span aria-label="Turn time remaining"> · {seconds}s</span>;
+}
+
 export function TableArena({ game, myPlayerId, speakingPeers }: {
   game: GamePublicState; myPlayerId: string; speakingPeers: Record<string, boolean>;
 }) {
@@ -85,7 +95,9 @@ export function TableArena({ game, myPlayerId, speakingPeers }: {
             return card ? <CardView key={i} card={card} isHighlighted={includesCard(boardWinners,card)} /> : <span key={i} className="felt-slot" aria-hidden="true"/>;
           })}
         </div>
-        {!complete && <p className="felt-turn" aria-live="polite">{activeLabel}</p>}
+        {!complete && <p className="felt-turn"><span aria-live="polite">{activeLabel}</span>
+          {active?.id === myPlayerId && game.turnExpiresAt && <TurnCountdown key={game.turnExpiresAt} endsAt={game.turnExpiresAt}/>}
+        </p>}
       </div>
       {me && <section className="felt-self" aria-label="Your hand">
         <div className="felt-hand">{(!me.hasFolded || foldedVisible) && me.holeCards.map((card, i) => <CardView key={i} card={card} isDimmed={me.hasFolded} isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)}/>)}</div>

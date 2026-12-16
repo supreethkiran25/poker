@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isTouchLayout } from '../utils/mobileNavigation.js';
 import { Coins } from 'lucide-react';
 import { formatChips, type ActionType, type LegalAction } from '@poker/shared';
 
@@ -16,6 +17,8 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
   const minimum = raise?.minAmount ?? 0;
   const maximum = raise?.maxAmount ?? minimum;
   const [input, setInput] = useState(String(minimum));
+  const [expanded, setExpanded] = useState(false);
+  const compact = isTouchLayout();
   const [confirmAllIn, setConfirmAllIn] = useState(false);
   const amount = Number(input);
   const valid = input !== '' && Number.isInteger(amount) && amount >= minimum && amount <= maximum;
@@ -45,6 +48,9 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
         </div>
         <button className="club-button club-primary bet-submit" disabled={blocked || !valid} onClick={() => onAction(raise.type, amount)}>{raise.type === 'raise' ? 'Raise to' : 'Bet'} {valid && formatChips(amount)}</button>
       </div>
+      {compact && <button type="button" className="club-button bet-more" aria-expanded={expanded}
+        aria-controls="bet-size-options" onClick={() => setExpanded(!expanded)}>Bet sizing</button>}
+      <div className="bet-size-options" id="bet-size-options" hidden={compact && !expanded}>
       {minimum < maximum && <input
         className="bet-slider"
         type="range"
@@ -61,6 +67,7 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
         {[['Min', 0], ['⅓ pot', 1/3], ['½ pot', 1/2], ['¾ pot', 3/4], ['Pot', 1]].map(([label, fraction]) =>
           <button key={label} className="club-button" onClick={() => pickAmount(fraction ? currentBet + Math.round(pot * Number(fraction)) : minimum)} disabled={blocked}>{label}</button>
         )}
+      </div>
       </div>
     </div>}
     {confirmAllIn ? <div className="bet-row">

@@ -1,3 +1,4 @@
+import { TableUtility } from './ui/TableUtility.js';
 import React, { useState } from 'react';
 import {
   X,
@@ -118,6 +119,7 @@ export const TableSettingsModal: React.FC<TableSettingsModalProps> = ({
   );
 
   return (
+    <TableUtility title="Table settings" onClose={onClose}>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 animate-fade-in overflow-y-auto">
       <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-5 sm:p-7 max-w-md w-full shadow-2xl relative my-auto flex flex-col gap-4 max-h-[92vh]">
         {/* Top Header with prominent Back button & Close button */}
@@ -326,5 +328,6 @@ export const TableSettingsModal: React.FC<TableSettingsModalProps> = ({
         </div>
       </div>
     </div>
+    </TableUtility>
   );
 };

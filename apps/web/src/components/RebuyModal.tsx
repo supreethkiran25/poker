@@ -1,3 +1,4 @@
+import { TableUtility } from './ui/TableUtility.js';
 import React, { useState, useEffect } from 'react';
 import { Coins, Shield, ArrowRight, ArrowLeft, X, Plus, RotateCcw, Check } from 'lucide-react';
 import { formatChips, VIRTUAL_CURRENCY_DISCLAIMER } from '@poker/shared';
@@ -79,6 +80,7 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
   };
 
   return (
+    <TableUtility title="Add chips" onClose={onClose ?? (() => {})}>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 animate-fade-in overflow-y-auto pointer-events-auto">
       <div className="bg-[#090d16] border border-amber-500/50 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl relative my-auto text-center text-zinc-100 animate-scale-up">
         {/* Top Header with Back / Close */}
@@ -272,5 +274,6 @@ export const RebuyModal: React.FC<RebuyModalProps> = ({
 
       </div>
     </div>
+    </TableUtility>
   );
 };

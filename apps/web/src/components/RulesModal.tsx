@@ -1,3 +1,4 @@
+import { TableUtility } from './ui/TableUtility.js';
 import React, { useState } from 'react';
 import { X, ArrowLeft, BookOpen, Award, Layers } from 'lucide-react';
 
@@ -22,6 +23,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ onClose }) => {
   const [tab, setTab] = useState<'overview' | 'rankings' | 'betting'>('overview');
 
   return (
+    <TableUtility title="Texas Hold’em rules" onClose={onClose}>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4 animate-fade-in overflow-y-auto">
       <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-4 sm:p-7 max-w-lg w-full shadow-2xl relative my-auto max-h-[90vh] flex flex-col">
         {/* Header with Back button */}
@@ -207,5 +209,6 @@ export const RulesModal: React.FC<RulesModalProps> = ({ onClose }) => {
         </div>
       </div>
     </div>
+    </TableUtility>
   );
 };

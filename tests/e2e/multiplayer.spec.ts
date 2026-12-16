@@ -224,3 +224,49 @@ test('room-code join plays all four streets and renders the same showdown', asyn
     await desktop.close();
   }
 });
+
+test('touch invite continues after onboarding and Back closes chat without leaving the hand', async ({ browser, browserName }) => {
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const mobile = await browser.newContext({
+    viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: browserName !== 'firefox',
+  });
+  try {
+    const host = await desktop.newPage();
+    const guest = await mobile.newPage();
+    await host.goto('http://127.0.0.1:4411/');
+    const invite = await createTable(host, 'Avery');
+    await guest.goto(invite);
+    const profile = guest.getByRole('dialog', { name: 'Set up your guest profile' });
+    await profile.getByLabel('Display name').fill('Blair');
+    await profile.getByRole('checkbox').check();
+    await profile.getByRole('button', { name: 'Continue' }).click();
+    await expect(guest.getByRole('heading', { name: 'Friday Hold’em' })).toBeVisible();
+    await guest.getByRole('button', { name: 'I’m ready' }).click();
+    await host.getByRole('button', { name: 'Start game' }).click();
+    await expect(guest.getByRole('main', { name: 'Poker table' })).toBeVisible();
+    await guest.getByRole('button', { name: 'Table chat' }).click();
+    const chat = guest.getByRole('dialog', { name: 'Table chat' });
+    await expect(chat).toBeVisible();
+    await guest.goBack();
+    await expect(chat).toHaveCount(0);
+    await expect(guest.getByRole('main', { name: 'Poker table' })).toBeVisible();
+    await expect(guest).toHaveURL(invite);
+    const cards = await guest.locator('.felt-hand [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
+    await guest.goBack();
+    await expect(guest.getByRole('button', { name: 'Resume table' })).toBeVisible();
+    await guest.getByRole('button', { name: 'Resume table' }).click();
+    await expect(guest).toHaveURL(invite);
+    await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(cards);
+    await host.getByRole('button', { name: /^Call / }).click();
+    await expect(guest.getByRole('button', { name: 'Check', exact: true })).toBeVisible();
+    if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') {
+      await guest.screenshot({ path: `${process.env.POKER_SCREENSHOTS}/393-touch-table.png`, animations: 'disabled' });
+    }
+    await guest.setViewportSize({ width: 852, height: 393 });
+    await expect(guest.getByRole('button', { name: 'Bet sizing' })).toBeVisible();
+    await expect(guest.getByRole('main', { name: 'Poker table' })).toBeVisible();
+  } finally {
+    await mobile.close();
+    await desktop.close();
+  }
+});

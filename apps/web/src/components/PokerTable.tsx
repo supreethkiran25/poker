@@ -1,3 +1,5 @@
+import { MobileRecap } from '../features/table/MobileRecap.js';
+import { isMobileLayout } from '../utils/mobileNavigation.js';
 import { useEffect, useState } from 'react';
 import type { GamePublicState, RoomPublicState, ActionType, RoomConfig, BotPersonality, BotDifficulty } from '@poker/shared';
 import { formatChips } from '@poker/shared';
@@ -31,6 +33,8 @@ interface PokerTableProps {
   onMinimize: () => void;
   onOpenChat?: () => void;
   practice?: boolean;
+  actionPending?: boolean;
+  leaving?: boolean;
   actionBlocked?: boolean;
   onRebuyChips?: (amount?: number) => void;
   onReadyForNextHand?: (ready: boolean) => void;
@@ -43,11 +47,11 @@ interface PokerTableProps {
   onClearBots?: () => void;
 }
 
-type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap';
+type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players';
 
 export function PokerTable({
   roomState, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
-  onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
+  actionPending, leaving, onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
   onDealNextHand, onUpdateConfig, unreadChatCount = 0, onAddBot, onRemoveBot, onFillBots, onClearBots,
   practice = false, actionBlocked = false,
 }: PokerTableProps) {
@@ -93,6 +97,7 @@ export function PokerTable({
     </header>
     <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers}/>
     <footer className="table-actions">
+      {actionPending && <p className="table-pending" role="status">Sending action…</p>}
       {result && result.result.winners.length > 0 && <div className="table-result" data-complete={complete} role="status">
         <span>Hand {result.hand}{result.result.potBreakdown.some(pot => pot.winnerIds.length > 1) ? ' · Split pot' : ''}</span>
         <ul>{result.result.winners.map(winner => <li key={winner.playerId}>
@@ -116,20 +121,31 @@ export function PokerTable({
       {canRebuy && <button className="club-button" onClick={() => setPanel('rebuy')}>Add chips</button>}
       {me?.isHost && onAddBot && <button className="club-button" onClick={() => setPanel('bots')}><Bot size={17}/> Manage bots</button>}
       {gameState.legalActions.some(action => action.type === 'fold') && <button className="club-button" disabled={actionBlocked} onClick={() => { close(); onAction('fold'); }}>Fold hand</button>}
+      {isMobileLayout() && <button className="club-button" onClick={() => setPanel('players')}>Players</button>}
       <button className="club-button" onClick={() => setPanel('history')}><History size={17}/> Hand history</button>
       <button className="club-button" onClick={() => setPanel('ledger')}><Receipt size={17}/> Game summary</button>
       <button className="club-button" onClick={() => setPanel('rules')}><BookOpen size={17}/> Game rules</button>
       <button className="club-button" onClick={() => setPanel('settings')}><Settings size={17}/> Table settings</button>
       <button className="club-button" onClick={onMinimize}><House size={17}/> Back to home</button>
     </div></Sheet>}
+    {panel === 'players' && <Sheet title="Players" onClose={close}>
+      <ul className="club-roster">{gameState.players.map(player =>
+        <li key={player.id}>
+          <div><strong>{player.id === myPlayerId ? 'You' : player.name}</strong>
+            <small>{player.hasFolded ? 'Folded' : player.isTurn ? 'To act' : player.isConnected ? 'At table' : 'Disconnected'}</small></div>
+          <strong>{formatChips(player.chips)}</strong>
+        </li>
+      )}</ul>
+    </Sheet>}
     {panel === 'invite' && <Sheet title="Invite friends" onClose={close}><div className="club-form">
       <label htmlFor="table-invite">Table {roomState.code} invite link</label><input id="table-invite" value={roomInvite(roomState.code)} readOnly onFocus={event => event.target.select()}/>
       <button className="club-button" onClick={copyLink}>Copy invite link</button>{copyState && <p role="status">{copyState}</p>}
     </div></Sheet>}
-    {panel === 'recap' && complete && gameState.lastHandResult && <ShowdownBanner result={gameState.lastHandResult}
+    {panel === 'recap' && complete && gameState.lastHandResult && (isMobileLayout() ?
+      <MobileRecap result={gameState.lastHandResult} localId={myPlayerId} onClose={close}/> : <ShowdownBanner result={gameState.lastHandResult}
       players={gameState.players} myPlayerId={myPlayerId} isHost={Boolean(me?.isHost)} isReadyForNext={myReady}
       readyPlayerCount={roomState.nextHandReadyPlayerIds?.length ?? 0} totalActivePlayerCount={gameState.players.filter(player => player.chips > 0).length}
-      onReadyForNext={() => onReadyForNextHand?.(!myReady)} onDealNext={onDealNextHand} onRebuy={() => setPanel('rebuy')} onClose={close}/>}
+      onReadyForNext={() => onReadyForNextHand?.(!myReady)} onDealNext={onDealNextHand} onRebuy={() => setPanel('rebuy')} onClose={close}/>)}
     {panel === 'rebuy' && <RebuyModal startingChips={roomState.config.startingChips} practice={practice} isOpen onClose={close}
       onRebuy={amount => { close(); onRebuyChips?.(amount); }}/>}
     {panel === 'history' && <HandHistoryModal roomCode={roomState.code} onClose={close}/>}
@@ -139,7 +155,7 @@ export function PokerTable({
       onOpenHistory={() => setPanel('history')} onOpenRules={() => setPanel('rules')} onClose={close}/>}
     {(panel === 'ledger' || panel === 'leave') && <GameSummaryModal mode={panel === 'leave' ? 'LEAVING' : 'IN_GAME'}
       roomCode={roomState.code} myPlayerId={myPlayerId} ledger={roomState.ledger} ledgerSummary={roomState.ledgerSummary}
-      practice={practice} onClose={close} onConfirmLeave={onLeaveRoom}/>}
+      practice={practice} pending={leaving} onClose={close} onConfirmLeave={onLeaveRoom}/>}
     {panel === 'bots' && onAddBot && onFillBots && onClearBots && <AddBotModal isOpen onClose={close} roomState={roomState} isHandInProgress={!complete}
       onAddBot={onAddBot} onFillBots={onFillBots} onClearBots={onClearBots} onRemoveBot={onRemoveBot}/>}
   </div>;

@@ -1,3 +1,4 @@
+import { useMobileDraft, createDraftKeys } from '../hooks/useMobileDraft.js';
 import { useState, type FormEvent } from 'react';
 import { DEFAULT_ROOM_CONFIG, RoomConfigSchema, type RoomConfig } from '@poker/shared';
 import { Coins, Plus } from 'lucide-react';
@@ -7,18 +8,19 @@ import { Sheet } from './ui/Sheet.js';
 interface Props {
   initialName: string;
   connected: boolean;
+  pending?: boolean;
   voiceAvailable?: boolean;
   error?: string | null;
   onClose: () => void;
   onCreate: (name: string, config: RoomConfig, buyIn?: number) => void;
 }
 
-export function CreateRoomModal({ initialName, connected, voiceAvailable, error, onClose, onCreate }: Props) {
+export function CreateRoomModal({ initialName, connected, pending, voiceAvailable, error, onClose, onCreate }: Props) {
   const { coins } = useAccountWallet();
   const [displayName, setDisplayName] = useState(initialName);
-  const [config, setConfig] = useState<RoomConfig>(() => ({ ...DEFAULT_ROOM_CONFIG, maxPlayers: 6, startingChips: Math.min(10000, coins) }));
-  const [buyIn, setBuyIn] = useState('');
-  const [startingStack, setStartingStack] = useState(() => String(config.startingChips));
+  const [config, setConfig] = useMobileDraft<RoomConfig>(createDraftKeys[0], () => ({ ...DEFAULT_ROOM_CONFIG, maxPlayers: 6, startingChips: Math.min(10000, coins) }));
+  const [buyIn, setBuyIn] = useMobileDraft(createDraftKeys[2], () => '');
+  const [startingStack, setStartingStack] = useMobileDraft(createDraftKeys[1], () => String(config.startingChips));
   const [message, setMessage] = useState('');
   function update<K extends keyof RoomConfig>(key: K, value: RoomConfig[K]) {
     setConfig(current => ({ ...current, [key]: value }));
@@ -27,6 +29,7 @@ export function CreateRoomModal({ initialName, connected, voiceAvailable, error,
 
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || !connected) return;
     const result = RoomConfigSchema.safeParse({ ...config, startingChips: Number(startingStack) });
     if (!result.success) return setMessage(result.error.issues[0].message);
     const amount = buyIn === '' ? result.data.startingChips : Number(buyIn);
@@ -59,7 +62,7 @@ export function CreateRoomModal({ initialName, connected, voiceAvailable, error,
         ] as const).filter(([key]) => key !== 'voiceEnabled' || voiceAvailable !== false).map(([key,label]) => <label className="club-toggle" key={key}><input type="checkbox" checked={Boolean(config[key])} onChange={e => update(key,e.target.checked)}/>{label}</label>)}
       </div></details>
       {(message || error) && <p role="alert" className="club-error">{message || error}</p>}
-      <button className="club-button club-primary" disabled={!connected}><Plus size={18}/> Create table</button>
+      <button className="club-button club-primary" disabled={!connected || pending}><Plus size={18}/> {pending ? 'Creating…' : 'Create table'}</button>
     </form>
   </Sheet>;
 }
