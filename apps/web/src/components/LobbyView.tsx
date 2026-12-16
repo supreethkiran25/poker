@@ -1,3 +1,4 @@
+import { SpectatorControls } from './SpectatorSheet.js';
 import type { Socket } from 'socket.io-client';
 import { FriendsSheet } from './FriendsSheet.js';
 import { useState } from 'react';
@@ -10,6 +11,7 @@ import { copyInvite, roomInvite } from '../utils/invite.js';
 
 interface LobbyViewProps {
   roomState: RoomPublicState;
+  spectatorSocket?: Socket;
   friendsSocket?: Socket;
   myPlayerId: string;
   isVoiceActive?: boolean;
@@ -30,7 +32,7 @@ interface LobbyViewProps {
 }
 
 export function LobbyView({
-  roomState, friendsSocket, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
+  roomState, spectatorSocket, friendsSocket, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
   onToggleReady, onStartGame, onLeaveRoom, onMinimize, onAddBot, onRemoveBot, onFillBots, onClearBots, connected = true, starting = false,
 }: LobbyViewProps) {
   const [panel, setPanel] = useState<'invite' | 'bots' | 'leave' | 'friends'>();
@@ -91,6 +93,7 @@ export function LobbyView({
       <button className="club-button" onClick={() => copy(roomState.code, 'Room code')}>Copy room code</button>
       {typeof navigator.share === 'function' && <button className="club-button" onClick={share}>Share invite</button>}
       {copied && <p role="status">{copied}</p>}
+      {me?.isHost && spectatorSocket && <SpectatorControls socket={spectatorSocket}/>}
     </div></Sheet>}
     {panel === 'leave' && <Sheet title="Leave this table?" onClose={() => setPanel(undefined)}><p>Your remaining stack returns to your virtual credits.</p>
       <button className="club-button club-primary" disabled={!connected} onClick={onLeaveRoom}>Leave table</button></Sheet>}

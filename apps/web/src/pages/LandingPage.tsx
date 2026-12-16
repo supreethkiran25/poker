@@ -1,3 +1,4 @@
+import { SpectatorSheet } from '../components/SpectatorSheet.js';
 import { ClubsSheet } from '../components/ClubsSheet.js';
 import type { Socket } from 'socket.io-client';
 import { FriendsSheet } from '../components/FriendsSheet.js';
@@ -24,6 +25,7 @@ export const guestOnboarded = () => localStorage.getItem('pokercircle_onboarded'
 
 interface LandingProps {
   friendsSocket?: Socket;
+  spectatorSocket?: Socket;
   clubsSocket?: Socket;
   onCreateClubTable?: (id: string) => void;
   onOpenGameNight?: (clubId: string, nightId: string, config: RoomConfig) => void;
@@ -172,7 +174,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs' | 'spectate'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -210,6 +212,8 @@ export function LandingPage(props: LandingProps) {
     else setQueued(() => callback);
   }
 
+  const watch = new URLSearchParams(location.search).get('watch')?.match(/^(\d{5})\.([A-Za-z0-9_-]{24})$/);
+
   const tools = <div className="club-table-tools">
     <button className="club-option" onClick={() => start(props.onOpenJoin)}><span className="club-option-icon"><LogIn size={22}/></span><span><b>Join a table</b><small>Use a room code or invite link</small></span><ArrowRight size={19}/></button>
     <button className="club-option" onClick={() => start(() => setPanel('practice'))}><span className="club-option-icon"><Spade size={22}/></span><span><b>Practice with bots</b><small>Choose opponents and difficulty</small></span><ArrowRight size={19}/></button>
@@ -231,6 +235,10 @@ export function LandingPage(props: LandingProps) {
       {connection === 'inactive' && <div className="club-notice" role="status"><p>Your guest profile, credits and history are saved.</p><button className="club-button club-primary" onClick={props.onRecoverGuest}>Restore guest profile</button></div>}
       {connection === 'expired' && <div className="club-notice" role="status"><p>This browser no longer has a valid credential for your guest profile.</p><button className="club-button" onClick={props.onStartNewGuest}>Start a new guest session</button></div>}
       {connection === 'disconnected' && <div className="club-notice" role="status"><p>Connection unavailable.</p><button className="club-button" onClick={props.onReconnect}>Reconnect</button></div>}
+      {watch && props.spectatorSocket && <div className="club-notice">
+        <p>Spectator invitation to table {watch[1]}</p>
+        <button className="club-button" onClick={() => start(() => setPanel('spectate'))}>Watch table</button>
+      </div>}
       {props.inviteCode && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
       {(section === 'home' || section === 'tables') && <>
         {section === 'home' && <div className="club-balance"><span><Coins size={17}/> Virtual credits</span><strong>{connected ? coins.toLocaleString('en-IN') : '—'}</strong>{connected && coins === 0 && <button className="club-button" onClick={reload100kCoins}>Claim free refill</button>}</div>}
@@ -269,6 +277,8 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'spectate' && watch && props.spectatorSocket && <SpectatorSheet socket={props.spectatorSocket}
+      invitation={{ code: watch[1], token: watch[2] }} onClose={() => setPanel(undefined)}/>}
     {panel === 'clubs' && props.clubsSocket && <ClubsSheet socket={props.clubsSocket}
       initialInvitation={new URLSearchParams(location.search).get('club') ?? ''}
       onCreateTable={props.activeTable ? undefined : id => { setPanel(undefined); props.onCreateClubTable?.(id); }}

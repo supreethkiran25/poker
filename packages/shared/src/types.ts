@@ -492,3 +492,9 @@ export interface ReactionItem {
   reaction: string;
   timestamp: number;
 }
+
+export interface SpectatorHand {
+  number: number;
+  board: Card[];
+  payouts: { name: string; amount: number }[];
+}

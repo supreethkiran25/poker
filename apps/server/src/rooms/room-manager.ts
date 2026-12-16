@@ -1,3 +1,4 @@
+import type { SpectatorHand } from '@poker/shared';
 import { CONFIG } from '../config.js';
 import crypto from 'node:crypto';
 import {
@@ -43,6 +44,8 @@ export class Room {
   public isPractice = false;
   public clubId?: string;
   public gameNightId?: string;
+  public spectatorToken?: string;
+  public lastSpectatorHand?: SpectatorHand;
   public actionRevision = 0;
   public id: string;
   public code: string;

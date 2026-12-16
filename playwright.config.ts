@@ -14,7 +14,7 @@ export default defineConfig({
       testMatch: '**/layout.spec.ts',
       use: { browserName: 'chromium' as const, viewport: { width, height } },
     })),
-    { name: 'social', testMatch: '**/social.spec.ts' },
+    { name: 'social', testMatch: ['**/social.spec.ts', '**/spectator.spec.ts'] },
     ...(['chromium','firefox','webkit'] as const).map(browserName => ({
       name: browserName,
       testMatch: '**/multiplayer.spec.ts',

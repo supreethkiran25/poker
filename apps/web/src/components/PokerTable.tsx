@@ -1,3 +1,5 @@
+import type { Socket } from 'socket.io-client';
+import { SpectatorControls } from './SpectatorSheet.js';
 import { HandRecap } from '../features/table/HandRecap.js';
 import { isMobileLayout } from '../utils/mobileNavigation.js';
 import { useEffect, useState } from 'react';
@@ -19,6 +21,7 @@ import type { TableAlert } from '../hooks/useSocket.js';
 
 interface PokerTableProps {
   roomState: RoomPublicState;
+  spectatorSocket?: Socket;
   gameState: GamePublicState;
   myPlayerId: string;
   isVoiceActive?: boolean;
@@ -49,7 +52,7 @@ interface PokerTableProps {
 type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players';
 
 export function PokerTable({
-  roomState, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
+  roomState, spectatorSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
   actionPending, leaving, onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
   onDealNextHand, onUpdateConfig, unreadChatCount = 0, onAddBot, onRemoveBot, onFillBots, onClearBots,
   practice = false, actionBlocked = false,
@@ -138,6 +141,7 @@ export function PokerTable({
     {panel === 'invite' && <Sheet title="Invite friends" onClose={close}><div className="club-form">
       <label htmlFor="table-invite">Table {roomState.code} invite link</label><input id="table-invite" value={roomInvite(roomState.code)} readOnly onFocus={event => event.target.select()}/>
       <button className="club-button" onClick={copyLink}>Copy invite link</button>{copyState && <p role="status">{copyState}</p>}
+      {me?.isHost && spectatorSocket && <SpectatorControls socket={spectatorSocket}/>}
     </div></Sheet>}
     {panel === 'recap' && complete && gameState.lastHandResult &&
       <HandRecap result={gameState.lastHandResult} localId={myPlayerId} onClose={close}/>}

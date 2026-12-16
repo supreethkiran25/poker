@@ -1,3 +1,4 @@
+import { completedSpectatorHand, spectatorInvite } from '../rooms/spectator.js';
 import { createGameNight, gameNightFor, listGameNights, respondToGameNight, setGameNightTable } from '../db/game-nights.js';
 import { clubDetails, clubsFor, createClub, isClubMember, joinClub, linkClubTable, manageClub, ownsClub } from '../db/clubs.js';
 import { changeFriendship, createTableInvite, dismissTableInvite, friendsSnapshot, readTableInvite } from '../db/social.js';
@@ -158,9 +159,10 @@ export function registerSocketHandlers(io: Server): void {
           io.to(player.socketId).emit('game:state', personalizedState);
         }
       }
-      // Send masked state to non-player spectators in the room
-      const spectatorState = room.getGamePublicState('spectator');
-      socket.to(`room:${room.code}`).emit('game:spectatorState', spectatorState);
+      if (CONFIG.SPECTATORS_ENABLED && room.spectatorToken) {
+        const state = completedSpectatorHand(room.getGamePublicState(''));
+        if (state) room.lastSpectatorHand = state;
+      }
     };
 
     const broadcastRoomState = (room: Room) => {
@@ -330,6 +332,41 @@ export function registerSocketHandlers(io: Server): void {
       } });
     });
 
+    socket.on('spectate:manage', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.SPECTATORS_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ error: 'Please wait before trying again.' });
+      const action = z.enum(['open', 'revoke']).safeParse(payload);
+      const room = seatedRoom(sessionData.currentRoomCode);
+      if (!action.success || !room || room.isPractice || room.hostId !== sessionData.player.playerId) {
+        return reply({ error: 'Only the host of a private table can manage spectator access.' });
+      }
+      if (action.data === 'revoke') {
+        room.spectatorToken = undefined;
+        room.lastSpectatorHand = undefined;
+        return reply({ revoked: true });
+      }
+      if (!room.config.allowSpectators) return reply({ error: 'Enable spectators in the table settings first.' });
+      room.spectatorToken ??= spectatorInvite();
+      room.lastSpectatorHand ??= completedSpectatorHand(room.getGamePublicState(''));
+      reply({ code: room.code, token: room.spectatorToken });
+    });
+
+    socket.on('spectate:read', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.SPECTATORS_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      const parsed = z.object({ code: roomCodeSchema, token: z.string().regex(/^[A-Za-z0-9_-]{24}$/) }).safeParse(payload);
+      const room = parsed.success ? roomManager.getRoomByCode(parsed.data.code) : undefined;
+      if (!parsed.success || !room || !room.config.allowSpectators || room.spectatorToken !== parsed.data.token) {
+        return reply({ error: 'This spectator link is unavailable.' });
+      }
+      if (!checkRateLimit()) return reply({ error: 'Please wait before refreshing.' });
+      const playerId = sessionData.player.playerId;
+      if (roomManager.findRoomByPlayerId(playerId) || (room.clubId && !isClubMember(room.clubId, playerId)) ||
+        (room.gameNightId && !gameNightFor(playerId, room.gameNightId))) {
+        return reply({ error: 'This guest cannot watch the table.' });
+      }
+      reply({ title: room.config.tableName || `Table ${room.code}`, hand: room.lastSpectatorHand });
+    });
+
     function roomSnapshot(room: Room) {
       return {
         roomCode: room.code,
@@ -372,7 +409,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);

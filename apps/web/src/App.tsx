@@ -130,6 +130,7 @@ export function App() {
     onToggleMute: voiceEnabled && game.voiceAvailable !== false && game.isConnected ? voice.toggleMute : undefined,
   };
   const tableControls = {
+    spectatorSocket: game.spectatorsAvailable ? game.socket ?? undefined : undefined,
     onLeaveRoom: game.leaveRoom,
     onMinimize: () => {
       setChatOpen(false);
@@ -168,6 +169,7 @@ export function App() {
       pending={game.roomRequest} error={game.errorNotification}
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
+      spectatorSocket={game.spectatorsAvailable ? game.socket ?? undefined : undefined}
       clubsSocket={game.clubsAvailable ? game.socket ?? undefined : undefined}
       onCreateClubTable={clubId => { setCreateClubId(clubId); setPanel('create'); }}
       onOpenGameNight={(clubId, nightId, config) => game.createRoom(game.playerName, config, undefined, config.startingChips, clubId, nightId)}
