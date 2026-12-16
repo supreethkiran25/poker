@@ -14,7 +14,7 @@ The existing felt, brass accents, wordmark, card faces and seat geometry remain 
 | Activity, Profile and Feedback | Kept the existing structured rows and form responses. Recovery preserves the underlying guest ID and history. |
 | Settings | Aligned table settings with the shared dialog. Used labeled controls and grouped device settings separately from host settings. |
 | Rules and history | Used expandable sections with clear labels. History distinguishes loading, empty and request-failure states. |
-| Add chips | Removed the illustrative 3D chip and retained exact entry, amount shortcuts and free refills. |
+| Add chips | Removed the illustrative 3D chip and retained exact entry and free refills, with a slider for selecting larger chip amounts. |
 | Restore, reconnect and offline | Used distinct authentication and connection messages. An inactive guest can restore their profile without repeating onboarding. |
 
 ## Screenshots

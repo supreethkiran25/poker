@@ -36,6 +36,8 @@ function Seat({ player, game, local, talking }: {
     <div className="felt-seat-detail">
       {seatIndex === game.dealerSeat && <abbr title="Dealer" aria-label="Dealer">D</abbr>}
       {blind && <abbr title={blind === 'BB' ? 'Big blind' : 'Small blind'}>{blind}</abbr>}
+      {isTurn && game.turnExpiresAt && <TurnCountdown
+        key={game.turnExpiresAt} endsAt={game.turnExpiresAt} playerName={local ? 'You' : player.name}/>}
       {winner && <strong className="felt-winner-label">Winner</strong>}
       {action && <span>{action}</span>}
       {currentBet > 0 && <span title="Committed chips">{formatChips(currentBet)}</span>}
@@ -43,14 +45,14 @@ function Seat({ player, game, local, talking }: {
   </div>;
 }
 
-function TurnCountdown({ endsAt }: { endsAt: number }) {
+function TurnCountdown({ endsAt, playerName }: { endsAt: number; playerName: string }) {
   const remaining = () => Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
   const [seconds, setSeconds] = useState(remaining);
   useEffect(() => {
     const timer = window.setInterval(() => setSeconds(remaining()), 250);
     return () => window.clearInterval(timer);
   }, [endsAt]);
-  return <span aria-label="Turn time remaining"> · {seconds}s</span>;
+  return <span className="felt-seat-clock" role="timer" aria-label={`Turn time remaining for ${playerName}`}>{seconds}s</span>;
 }
 
 export function TableArena({ game, myPlayerId, speakingPeers }: {
@@ -95,9 +97,7 @@ export function TableArena({ game, myPlayerId, speakingPeers }: {
             return card ? <CardView key={i} card={card} isHighlighted={includesCard(boardWinners,card)} /> : <span key={i} className="felt-slot" aria-hidden="true"/>;
           })}
         </div>
-        {!complete && <p className="felt-turn"><span aria-live="polite">{activeLabel}</span>
-          {active?.id === myPlayerId && game.turnExpiresAt && <TurnCountdown key={game.turnExpiresAt} endsAt={game.turnExpiresAt}/>}
-        </p>}
+        {!complete && <p className="felt-turn" aria-live="polite">{activeLabel}</p>}
       </div>
       {me && <section className="felt-self" aria-label="Your hand">
         <div className="felt-hand">{(!me.hasFolded || foldedVisible) && me.holeCards.map((card, i) => <CardView key={i} card={card} isDimmed={me.hasFolded} isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)}/>)}</div>

@@ -119,7 +119,6 @@ export function PokerTable({
       {!practice && <button className="club-button" onClick={() => { setCopyState(''); setPanel('invite'); }}><Share2 size={17}/> Invite friends</button>}
       {canRebuy && <button className="club-button" onClick={() => setPanel('rebuy')}>Add chips</button>}
       {me?.isHost && onAddBot && <button className="club-button" onClick={() => setPanel('bots')}><Bot size={17}/> Manage bots</button>}
-      {gameState.legalActions.some(action => action.type === 'fold') && <button className="club-button" disabled={actionBlocked} onClick={() => { close(); onAction('fold'); }}>Fold hand</button>}
       {isMobileLayout() && <button className="club-button" onClick={() => setPanel('players')}>Players</button>}
       <button className="club-button" onClick={() => setPanel('history')}><History size={17}/> Hand history</button>
       <button className="club-button" onClick={() => setPanel('ledger')}><Receipt size={17}/> Game summary</button>

@@ -56,8 +56,7 @@ test('private invite keeps seats, chat and authoritative settlement in sync', as
     await host.getByRole('button',{name:'Close',exact:true}).click();
     await guest.getByRole('button',{name:'Close',exact:true}).click();
     const turnStart = performance.now();
-    await host.getByRole('button',{name:'Table menu'}).click();
-    await host.getByRole('button',{name:'Fold hand',exact:true}).click();
+    await host.getByRole('button',{name:'Fold',exact:true}).click();
     await expect(host.getByText('Hand 1 complete',{exact:true})).toBeVisible();
     await expect(guest.getByText('Hand 1 complete',{exact:true})).toBeVisible();
     if (process.env.POKER_MEASURE) console.log(`Browser click to both rendered settlements (${browserName}, loopback): ${Math.round(performance.now() - turnStart)} ms`);
@@ -119,8 +118,7 @@ test('practice runs repeated hands after microphone denial', async ({page, brows
     const betting = page.getByRole('region',{name:'Betting actions'});
     await expect(betting.or(complete).first()).toBeVisible({timeout:12000});
     if (await betting.isVisible()) {
-      await page.getByRole('button',{name:'Table menu'}).click();
-      await page.getByRole('button',{name:'Fold hand',exact:true}).click();
+      await page.getByRole('button',{name:'Fold',exact:true}).click();
     }
     await expect(complete).toBeVisible();
     if (hand < 5) await page.getByRole('button',{name:'Deal next hand'}).click();
@@ -194,11 +192,15 @@ test('room-code join plays all four streets and renders the same showdown', asyn
     const minimum = Number(await host.getByLabel('Raise to',{exact:true}).getAttribute('min'));
     await slider.press('ArrowRight');
     await expect(host.getByLabel('Raise to',{exact:true})).toHaveValue(String(minimum + 50));
-    await expect(host.getByRole('button',{name:'Fold',exact:true})).toHaveCount(0);
+    await expect(host.getByRole('button',{name:'Fold',exact:true})).toBeVisible();
     for (const page of [host,guest]) {
       await expect(page.locator('.felt-opponents').getByRole('img',{name:'Face-down card'})).toHaveCount(2);
-      await expect(page.getByLabel('Turn time remaining')).toHaveCount(0);
+      const timer = page.locator('.felt-seat[data-turn="true"]').getByRole('timer');
+      await expect(timer).toHaveText(/^\d+s$/);
     }
+    const timer = host.getByRole('timer', {name:'Turn time remaining for You'});
+    const initialTime = await timer.textContent();
+    await expect(timer).not.toHaveText(initialTime!);
     await host.getByRole('button',{name:/^Call /}).click();
     await guest.getByRole('button',{name:'Check',exact:true}).click();
     for (const [street,count] of [['Flop',3],['Turn',4],['River',5]] as const) {
@@ -259,6 +261,19 @@ test('touch invite continues after onboarding and Back closes chat without leavi
     await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(cards);
     await host.getByRole('button', { name: /^Call / }).click();
     await expect(guest.getByRole('button', { name: 'Check', exact: true })).toBeVisible();
+    const quickActions = guest.getByRole('region', {name:'Betting actions'});
+    const [fold, check, allIn] = await Promise.all(['Fold','Check','All-in'].map(name =>
+      quickActions.getByRole('button', {name, exact:true}).boundingBox()));
+    expect(fold!.x).toBeLessThan(allIn!.x);
+    expect(allIn!.x).toBeLessThan(check!.x);
+    expect(fold!.y).toBe(check!.y);
+    expect(check!.y).toBe(allIn!.y);
+    const footer = guest.locator('.table-actions');
+    await footer.evaluate(node => node.scrollIntoView({block:'end'}));
+    const bottomClearance = await footer.evaluate(node => node.getBoundingClientRect().bottom -
+      node.querySelector('.bet-quick-actions')!.getBoundingClientRect().bottom);
+    expect(bottomClearance).toBeGreaterThanOrEqual(32);
+
     if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') {
       await guest.screenshot({ path: `${process.env.POKER_SCREENSHOTS}/393-touch-table.png`, animations: 'disabled' });
     }
@@ -320,8 +335,7 @@ test('table utilities use predictable dialogs and retain hand and wallet informa
     await settings.getByRole('button', { name: 'Save settings' }).click();
     await expect(settings).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('poker_muted'))).toBe('true');
-    await page.getByRole('button', { name: 'Table menu' }).click();
-    await page.getByRole('button', { name: 'Fold hand' }).click();
+    await page.getByRole('button', { name: 'Fold', exact: true }).click();
     await page.getByRole('button', { name: 'Recap' }).click();
     const recap = page.getByRole('dialog', { name: 'Hand recap' });
     await expect(recap.getByRole('heading', { name: /won/ })).toBeVisible();
@@ -335,7 +349,13 @@ test('table utilities use predictable dialogs and retain hand and wallet informa
     await page.getByRole('button', { name: 'Add chips' }).click();
     const rebuy = page.getByRole('dialog', { name: 'Add chips' });
     await expect(rebuy.getByText('Practice uses a separate stack.')).toBeVisible();
-    await expect(rebuy.getByLabel('Chip amount')).toHaveValue('1000');
+    const amount = rebuy.getByLabel('Chip amount', { exact: true });
+    const slider = rebuy.getByRole('slider', { name: 'Chip amount slider' });
+    await expect(amount).toHaveValue('1000');
+    await slider.press('ArrowRight');
+    await expect(amount).toHaveValue('2000');
+    await slider.press('End');
+    await expect(amount).toHaveValue('50000000');
   } finally {
     await context.close();
   }

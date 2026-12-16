@@ -22,6 +22,7 @@
 .felt-name { display: block; flex: 1; min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-weight: 650; line-height: 1.15; }
 .felt-name small { display: block; color: #c9d4ca; font-size: 11px; margin-top: 2px; }
 .felt-seat-detail { display: flex; flex-wrap: wrap; align-content: start; gap: 1px 5px; min-height: 13px; margin-top: 2px; color: #b8c7bc; line-height: 1.1; text-transform: capitalize; font-size: 10px; }
+.felt-seat-clock { margin-inline-start: auto; padding: 2px 5px; border-radius: 4px; background: var(--club-accent); color: #17201b; font-weight: 750; font-size: 11px; line-height: 1; white-space: nowrap; }
 .felt-seat-detail abbr { text-decoration: none; color: #f0d497; font-weight: 700; }
 .felt-reveal { position: absolute; left: 50%; top: calc(100% + 2px); translate: -50% 0; display: flex; z-index: 2; gap: 3px; }
 .felt-reveal .play-card { width: 40px; height: 56px; }
@@ -71,7 +72,7 @@
   .felt-self .play-card { width: 47px; height: 67px; }
   .felt-self .felt-seat { min-width: 96px; }
   .felt-equity { font-size: 12px; }
-  .table-actions { position: static; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .table-actions { position: static; padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
   input:not([type="checkbox"]):not([type="range"]) { font-size: 16px !important; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
@@ -97,6 +98,15 @@
 .bet-presets .club-button:hover { background: #242f28; border-color: var(--club-line); }
 .bet-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .bet-row button { flex: 1 1 auto; }
+.bet-quick-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr); }
+.bet-quick-actions button { grid-row: 1; min-width: 0; padding-inline: 4px; font-variant-numeric: tabular-nums; }
+.bet-fold { grid-column: 1; }
+.bet-all-in { grid-column: 2; }
+.bet-match { grid-column: 3; }
+.bet-quick-actions .bet-match { background: #23362b; border-color: #637c6b; }
+@media (display-mode: standalone) and (max-width: 740px) {
+  .table-actions { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
 .bet-row button, .bet-presets button, .bet-sizing { font-size: 12px; }
 @media (max-width: 740px), (max-width: 950px) and (max-height: 520px) and (pointer: coarse) {
   .bet-row button, .bet-sizing, .table-next button { font-size: 14px; }

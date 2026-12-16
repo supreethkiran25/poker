@@ -41,7 +41,7 @@ stateDiagram-v2
   Playing --> Home: explicit leave acknowledged
 ```
 
-`appLifecycle` projects the session, request, network and game signals into an explicit UI state. The socket hook single-flights room creation, joining, practice, start and leave. It clears pending state on the matching room or game event, socket errors, disconnect or timeout. Betting continues to use the existing action ID, revision and acknowledgement. The client does not replay actions after disconnect. Player turns have no active countdown in the current server configuration.
+`appLifecycle` projects the session, request, network and game signals into an explicit UI state. The socket hook single-flights room creation, joining, practice, start and leave. It clears pending state on the matching room or game event, socket errors, disconnect or timeout. Betting continues to use the existing action ID, revision and acknowledgement. The client does not replay actions after disconnect. Human turns use the configured server countdown, including in practice. On expiry the server checks when legal and folds otherwise.
 
 ## Gameplay
 

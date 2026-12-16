@@ -59,6 +59,8 @@ export class Room {
   public recentActionIds: Set<string> = new Set();
   public nextHandTimerHandle: NodeJS.Timeout | null = null;
   public nextHandReadyPlayers: Set<string> = new Set();
+  private humanTurnTimer: NodeJS.Timeout | null = null;
+  private turnExpiresAt: number | null = null;
   public botTimerHandle: NodeJS.Timeout | null = null;
   public onStateChanged?: () => void;
   public onChatMessage?: (msg: ChatMessage) => void;
@@ -269,15 +271,37 @@ export class Room {
     }
   }
 
-  public scheduleBotTurnIfNeeded(): void {
+  public clearHumanTurn(): void {
+    if (this.humanTurnTimer) clearTimeout(this.humanTurnTimer);
+    this.humanTurnTimer = null;
+    this.turnExpiresAt = null;
+  }
+
+  private scheduleTurn(): void {
     this.clearBotTimer();
+    this.clearHumanTurn();
     if (!this.engine.isHandInProgress()) return;
 
     const activePlayerId = this.engine.getActivePlayerId();
     if (!activePlayerId) return;
 
     const player = this.players.get(activePlayerId);
-    if (!player || !player.isBot) return;
+    if (!player) return;
+    if (!player.isBot) {
+      const duration = (this.config.turnTimerSeconds || 30) * 1000;
+      const startedAtRevision = this.actionRevision;
+      this.turnExpiresAt = Date.now() + duration;
+      this.humanTurnTimer = setTimeout(() => {
+        this.clearHumanTurn();
+        if (this.engine.getActivePlayerId() !== activePlayerId) return;
+        const canCheck = this.engine.toPublicState(activePlayerId).legalActions.some(action => action.type === 'check');
+        if (this.handlePlayerAction(activePlayerId, `timeout-${startedAtRevision}`, canCheck ? 'check' : 'fold').success) {
+          this.onStateChanged?.();
+        }
+      }, duration);
+      this.humanTurnTimer.unref();
+      return;
+    }
 
     const publicState = this.engine.toPublicState(activePlayerId);
     const internalPlayer = this.engine.getPlayer(activePlayerId);
@@ -337,6 +361,8 @@ export class Room {
     const p = this.players.get(id);
     if (!p) return 0;
     const wasPlaying = this.engine.isHandInProgress();
+    const activeBefore = this.engine.getActivePlayerId();
+    const phaseBefore = this.engine.getPhase();
 
     if (this.botTimerHandle && this.engine.getActivePlayerId() === id) {
       this.clearBotTimer();
@@ -370,7 +396,8 @@ export class Room {
     if (wasPlaying && this.engine.getPhase() === 'HAND_COMPLETE') {
       this.onHandFinished();
     } else if (wasPlaying && this.engine.isHandInProgress()) {
-      this.scheduleBotTurnIfNeeded();
+      const sameTurn = activeBefore === this.engine.getActivePlayerId() && phaseBefore === this.engine.getPhase();
+      if (!sameTurn || !this.humanTurnTimer) this.scheduleTurn();
     }
     return finalChips;
   }
@@ -418,7 +445,7 @@ export class Room {
     this.actionRevision++;
     if (this.engine.getPhase() === 'HAND_COMPLETE') this.onHandFinished();
     else {
-      this.scheduleBotTurnIfNeeded();
+      this.scheduleTurn();
     }
   }
 
@@ -447,11 +474,8 @@ export class Room {
       if (first) this.recentActionIds.delete(first);
     }
 
-    // Reset or restart timer
-    this.clearBotTimer();
-
     if (this.engine.isHandInProgress()) {
-      this.scheduleBotTurnIfNeeded();
+      this.scheduleTurn();
     } else if (this.engine.getPhase() === 'HAND_COMPLETE') {
       this.onHandFinished();
     }
@@ -468,6 +492,7 @@ export class Room {
 
   private onHandFinished(): void {
     this.clearBotTimer();
+    this.clearHumanTurn();
     this.clearNextHandTimer();
     const state = this.engine.toPublicState('system');
     transaction(() => {
@@ -721,7 +746,7 @@ export class Room {
     this.actionRevision++;
     if (this.engine.getPhase() === 'HAND_COMPLETE') this.onHandFinished();
     else {
-      this.scheduleBotTurnIfNeeded();
+      this.scheduleTurn();
     }
     return { success: true };
   }
@@ -795,7 +820,7 @@ export class Room {
 
   public getGamePublicState(forPlayerId: string): GamePublicState {
     const state = this.engine.toPublicState(forPlayerId);
-    state.turnExpiresAt = null;
+    state.turnExpiresAt = this.turnExpiresAt;
     state.actionRevision = this.actionRevision;
     state.turnDuration = this.config.turnTimerSeconds || 30;
     return state;
@@ -844,6 +869,7 @@ export class RoomManager {
     const room = this.rooms.get(code.toUpperCase());
     if (room) {
       room.clearBotTimer();
+      room.clearHumanTurn();
       room.clearNextHandTimer();
       this.rooms.delete(code.toUpperCase());
       this.roomsById.delete(room.id);

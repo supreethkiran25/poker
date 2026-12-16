@@ -206,9 +206,8 @@ dl.club-rule-list { padding-inline-start: 0; }
 .club-rule-list dt { font-weight: 650; }
 .club-rule-cards { color: var(--club-accent); font-variant-numeric: tabular-nums; }
 
-.club-choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.club-choice-grid .club-button, .club-increment { padding-inline: 4px; font-size: 13px; }
-.club-choice-grid [aria-pressed="true"] { border-color: var(--club-accent); color: var(--club-accent); }
 .club-hand-history { border-bottom: 1px solid var(--club-line); }
 .club-hand-history summary { justify-content: space-between; gap: 10px; }
 .club-hand-history > p { margin: 0 0 12px; }
+
+.chip-range > div { display: flex; justify-content: space-between; color: var(--club-muted); font-size: 12px; }

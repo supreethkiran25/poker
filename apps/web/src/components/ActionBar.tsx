@@ -30,12 +30,13 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
     ? lastStep : nearestFullStep;
   const sliderAmount = Math.min(maximum, minimum + sliderPosition * smallBlind);
   if (!legalActions.length) return null;
+  const fold = legalActions.some(action => action.type === 'fold');
   const check = legalActions.find(action => action.type === 'check');
   const call = legalActions.find(action => action.type === 'call');
   const allIn = legalActions.find(action => action.type === 'all-in');
 
   const pickAmount = (value: number) => setInput(String(Math.max(minimum, Math.min(maximum, value))));
-  if (!raise && !check && !call && !allIn) return null;
+  if (!raise && !check && !call && !allIn && !fold) return null;
 
   return <section className="bet-controls" aria-label="Betting actions" aria-busy={blocked}>
     {raise && !confirmAllIn && <div className="bet-size-area">
@@ -73,10 +74,11 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
     {confirmAllIn ? <div className="bet-row">
       <button className="club-button" onClick={() => setConfirmAllIn(false)} disabled={blocked}>Cancel</button>
       <button className="club-button club-primary" onClick={() => onAction('all-in')} disabled={blocked}>Confirm all-in{allIn?.minAmount ? ` ${formatChips(allIn.minAmount)}` : ''}</button>
-    </div> : <div className="bet-row">
-      {check && <button className="club-button" disabled={blocked} onClick={() => onAction('check')}>Check</button>}
-      {call && <button className="club-button" disabled={blocked} onClick={() => onAction('call')}>Call {formatChips(call.minAmount ?? 0)}</button>}
-      {allIn && <button className="club-button" disabled={blocked} onClick={() => setConfirmAllIn(true)}>All-in</button>}
+    </div> : <div className="bet-row bet-quick-actions">
+      {fold && <button className="club-button bet-fold" disabled={blocked} onClick={() => onAction('fold')}>Fold</button>}
+      {allIn && <button className="club-button bet-all-in" disabled={blocked} onClick={() => setConfirmAllIn(true)}>All-in</button>}
+      {check && <button className="club-button bet-match" disabled={blocked} onClick={() => onAction('check')}>Check</button>}
+      {call && <button className="club-button bet-match" disabled={blocked} onClick={() => onAction('call')}>Call {formatChips(call.minAmount ?? 0)}</button>}
     </div>}
   </section>;
 }
