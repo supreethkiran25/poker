@@ -19,3 +19,5 @@ The replay migration adds `hand_replays`, keyed by completed hand ID. Set `REPLA
 Guest statistics aggregate the authenticated guest’s completed hands and showdown results. The additive `hand_play_time` table records elapsed time for newly completed hands. The profile distinguishes recorded hand time from older hands without timing data. Use `STATISTICS_ENABLED=true` to expose the profile view.
 
 Sit-out uses the live server seat and adds no database migration. Set `SIT_OUT_ENABLED=true` to expose the control explicitly. A request takes effect at the next deal. The guest keeps their seat and stack through reconnects, and a server restart uses the existing unsettled-seat reconciliation to return the last persisted chip checkpoint to the guest wallet. Live hands and seat preferences end when the server closes the table.
+
+The presets migration adds `guest_table_presets` with one row per guest and preset name. It stores the validated room configuration, excluding the guest’s personal stack override. Set `PRESETS_ENABLED=true` to expose presets explicitly. The flag defaults to disabled in production. Disabling it leaves saved configurations intact.

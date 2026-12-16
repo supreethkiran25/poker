@@ -1,3 +1,4 @@
+import { deleteTablePreset, saveTablePreset, tablePresets } from '../db/presets.js';
 import { completedSpectatorHand, spectatorInvite } from '../rooms/spectator.js';
 import { createGameNight, gameNightFor, listGameNights, respondToGameNight, setGameNightTable } from '../db/game-nights.js';
 import { clubDetails, clubsFor, createClub, isClubMember, joinClub, linkClubTable, manageClub, ownsClub } from '../db/clubs.js';
@@ -228,6 +229,26 @@ export function registerSocketHandlers(io: Server): void {
       });
     });
 
+    const presetName = z.string().trim().min(1).max(32);
+    const presetCommand = z.discriminatedUnion('action', [
+      z.object({ action: z.literal('list') }),
+      z.object({ action: z.literal('save'), name: presetName, config: RoomConfigSchema }),
+      z.object({ action: z.literal('delete'), name: presetName }),
+    ]);
+    socket.on('presets:command', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.PRESETS_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ error: 'Please wait before trying again.' });
+      const parsed = presetCommand.safeParse(payload);
+      if (!parsed.success) return reply({ error: 'Check the name and table settings.' });
+      const playerId = sessionData.player.playerId;
+      const command = parsed.data;
+      if (command.action === 'save' && !saveTablePreset(playerId, command.name, command.config)) {
+        return reply({ error: 'Remove a preset before saving another.' });
+      }
+      if (command.action === 'delete') deleteTablePreset(playerId, command.name);
+      reply({ presets: tablePresets(playerId) });
+    });
+
     socket.on('activity:replay', (payload: unknown, reply: unknown) => {
       if (!CONFIG.REPLAY_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
       if (!checkRateLimit()) return reply({ error: 'Please wait before opening another hand.' });
@@ -420,7 +441,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED, presetsAvailable: CONFIG.PRESETS_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);

@@ -1,5 +1,6 @@
+import type { Socket } from 'socket.io-client';
 import { useMobileDraft, createDraftKeys } from '../hooks/useMobileDraft.js';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { DEFAULT_ROOM_CONFIG, RoomConfigSchema, type RoomConfig } from '@poker/shared';
 import { Coins, Plus } from 'lucide-react';
 import { useAccountWallet } from '../utils/accountWallet.js';
@@ -7,6 +8,7 @@ import { Sheet } from './ui/Sheet.js';
 
 interface Props {
   initialName: string;
+  presetsSocket?: Socket;
   connected: boolean;
   pending?: boolean;
   voiceAvailable?: boolean;
@@ -15,7 +17,7 @@ interface Props {
   onCreate: (name: string, config: RoomConfig, buyIn?: number) => void;
 }
 
-export function CreateRoomModal({ initialName, connected, pending, voiceAvailable, error, onClose, onCreate }: Props) {
+export function CreateRoomModal({ initialName, presetsSocket, connected, pending, voiceAvailable, error, onClose, onCreate }: Props) {
   const { coins } = useAccountWallet();
   const [displayName, setDisplayName] = useState(initialName);
   const [config, setConfig] = useMobileDraft<RoomConfig>(createDraftKeys[0], () => ({ ...DEFAULT_ROOM_CONFIG, maxPlayers: 6, startingChips: Math.min(10000, coins) }));
@@ -24,6 +26,25 @@ export function CreateRoomModal({ initialName, connected, pending, voiceAvailabl
   const [smallBlind, setSmallBlind] = useMobileDraft(createDraftKeys[3], () => String(config.smallBlind || DEFAULT_ROOM_CONFIG.smallBlind));
   const [bigBlind, setBigBlind] = useMobileDraft(createDraftKeys[4], () => String(config.bigBlind || DEFAULT_ROOM_CONFIG.bigBlind));
   const [message, setMessage] = useState('');
+  const [presets, setPresets] = useState<{ name: string; config: RoomConfig }[]>([]);
+  const [presetName, setPresetName] = useState('');
+  const [presetBusy, setPresetBusy] = useState(false);
+  async function updatePresets(action: 'list' | 'save' | 'delete', data?: RoomConfig) {
+    if (!presetsSocket) return;
+    setPresetBusy(true);
+    setMessage('');
+    try {
+      const reply = await presetsSocket.timeout(4000).emitWithAck('presets:command', { action, name: presetName, config: data });
+      if (reply.error) setMessage(reply.error);
+      else setPresets(reply.presets);
+    } catch {
+      setMessage('Could not load or update presets.');
+    } finally {
+      setPresetBusy(false);
+    }
+  }
+  useEffect(() => { if (presetsSocket && connected) void updatePresets('list'); }, [presetsSocket, connected]);
+
   function update<K extends keyof RoomConfig>(key: K, value: RoomConfig[K]) {
     setConfig(current => ({ ...current, [key]: value }));
     setMessage('');
@@ -71,6 +92,31 @@ export function CreateRoomModal({ initialName, connected, pending, voiceAvailabl
           ['voiceEnabled','Voice chat'], ['chatEnabled','Text chat'], ['reactionsEnabled','Reactions'],
         ] as const).filter(([key]) => key !== 'voiceEnabled' || voiceAvailable !== false).map(([key,label]) => <label className="club-toggle" key={key}><input type="checkbox" checked={Boolean(config[key])} onChange={e => update(key,e.target.checked)}/>{label}</label>)}
       </div></details>
+      {presetsSocket && <details className="club-advanced"><summary>Table presets</summary>
+        <div className="club-form">
+          <label htmlFor="table-preset">Saved preset</label>
+          <select id="table-preset" value={presets.some(item => item.name === presetName) ? presetName : ''} onChange={event => {
+            const preset = presets.find(item => item.name === event.target.value);
+            setPresetName(preset?.name ?? '');
+            if (!preset) return;
+            setConfig(preset.config);
+            setStartingStack(String(preset.config.startingChips));
+            setSmallBlind(String(preset.config.smallBlind));
+            setBigBlind(String(preset.config.bigBlind));
+          }}>
+            <option value="">Select a preset</option>
+            {presets.map(item => <option key={item.name}>{item.name}</option>)}
+          </select>
+          <label htmlFor="preset-name">Preset name</label>
+          <input id="preset-name" maxLength={32} value={presetName} onChange={event => setPresetName(event.target.value)}/>
+          <button type="button" className="club-button" disabled={presetBusy || !presetName.trim()} onClick={() => {
+            const result = RoomConfigSchema.safeParse({ ...config, startingChips: Number(startingStack), smallBlind: Number(smallBlind), bigBlind: Number(bigBlind) });
+            if (!result.success) return setMessage(result.error.issues[0].message);
+            void updatePresets('save', result.data);
+          }}>Save preset</button>
+          {presets.some(item => item.name === presetName) && <button type="button" className="club-button" disabled={presetBusy} onClick={() => void updatePresets('delete')}>Delete preset</button>}
+        </div>
+      </details>}
       {(message || error) && <p role="alert" className="club-error">{message || error}</p>}
       <button className="club-button club-primary" disabled={!connected || pending}><Plus size={18}/> {pending ? 'Creating…' : 'Create table'}</button>
     </form>

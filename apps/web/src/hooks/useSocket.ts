@@ -49,6 +49,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [presetsAvailable, setPresetsAvailable] = useState(false);
   const [sitOutAvailable, setSitOutAvailable] = useState(false);
   const [statisticsAvailable, setStatisticsAvailable] = useState(false);
   const [replayAvailable, setReplayAvailable] = useState(false);
@@ -176,7 +177,8 @@ export function useSocket() {
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean; statisticsAvailable?: boolean; sitOutAvailable?: boolean }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean; spectatorsAvailable?: boolean; replayAvailable?: boolean; statisticsAvailable?: boolean; sitOutAvailable?: boolean; presetsAvailable?: boolean }) => {
+      if (typeof data.presetsAvailable === 'boolean') setPresetsAvailable(data.presetsAvailable);
       if (typeof data.sitOutAvailable === 'boolean') setSitOutAvailable(data.sitOutAvailable);
       if (typeof data.statisticsAvailable === 'boolean') setStatisticsAvailable(data.statisticsAvailable);
       if (typeof data.replayAvailable === 'boolean') setReplayAvailable(data.replayAvailable);
@@ -640,6 +642,7 @@ export function useSocket() {
     replayAvailable,
     statisticsAvailable,
     sitOutAvailable,
+    presetsAvailable,
     updateProfile,
     playerId,
     sessionToken,

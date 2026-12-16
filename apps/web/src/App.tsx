@@ -205,7 +205,7 @@ export function App() {
       {chatEnabled && <ChatAndReactions messages={game.chatMessages} reactions={game.floatingReactions}
         reactionsEnabled={roomState.config.reactionsEnabled} connected={game.isConnected} onSendMessage={game.sendChat} onSendReaction={game.sendReaction} isOpen={chatOpen} onClose={() => setChatOpen(false)} />}
     </Suspense>}
-    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal initialName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'create'} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
+    {panel === 'create' && !roomState && <Suspense fallback={null}><CreateRoomModal presetsSocket={game.presetsAvailable ? game.socket ?? undefined : undefined} initialName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'create'} voiceAvailable={game.voiceAvailable} error={game.errorNotification}
       onClose={() => setPanel(undefined)} onCreate={create} /></Suspense>}
     {panel === 'join' && !roomState && <Suspense fallback={null}><JoinTableModal initialCode={inviteCode}
       playerName={game.playerName} connected={game.isConnected && online} pending={game.roomRequest === 'join'} error={game.errorNotification}
