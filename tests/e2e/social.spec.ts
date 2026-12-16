@@ -80,3 +80,53 @@ test('an accepted friend can send a live private-table invitation', async ({ bro
     await second.close();
   }
 });
+
+test('a private club can share a club link and seat a member at its table', async ({ browser, baseURL }, testInfo) => {
+  const desktop = await browser.newContext();
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    const owner = await desktop.newPage();
+    const member = await mobile.newPage();
+    await owner.addInitScript(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        value: async (link: string) => sessionStorage.setItem('test-club-link', link),
+      });
+    });
+    async function openClubs(page: Page, url: string, name: string) {
+      await page.goto(url);
+      await page.getByRole('button', { name: 'Open clubs' }).click();
+      const onboard = page.getByRole('dialog', { name: 'Set up your guest profile' });
+      await onboard.getByLabel('Display name').fill(name);
+      await onboard.getByRole('checkbox').check();
+      await onboard.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('dialog', { name: 'Private clubs' })).toBeVisible();
+    }
+    await openClubs(owner, `${baseURL}/tables`, 'Cameron');
+    await owner.getByLabel('Club name').fill('Wednesday Hold’em');
+    await owner.getByRole('button', { name: 'Create club', exact: true }).click();
+    const ownerClub = owner.getByRole('dialog', { name: 'Wednesday Hold’em' });
+    await ownerClub.getByRole('button', { name: 'Copy club link' }).click();
+    const clubLink = await owner.evaluate(() => sessionStorage.getItem('test-club-link')!);
+    await openClubs(member, clubLink, 'Robin');
+    await member.getByRole('button', { name: 'Join club', exact: true }).click();
+    const memberClub = member.getByRole('dialog', { name: 'Wednesday Hold’em' });
+    await expect(memberClub.getByText('Cameron · Owner')).toBeVisible();
+    await ownerClub.getByRole('button', { name: 'Create club table' }).click();
+    await owner.getByRole('dialog', { name: 'Create a private table' }).getByRole('button', { name: 'Create table', exact: true }).click();
+    await expect(owner.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+    const tableCode = new URL(owner.url()).pathname.split('/').at(-1)!;
+    const preview = await member.request.get(`${baseURL}/api/rooms/${tableCode}`);
+    expect(preview.status()).toBe(404);
+    await memberClub.getByRole('button', { name: 'All clubs' }).click();
+    await member.getByRole('button', { name: 'Wednesday Hold’em', exact: true }).click();
+    await expect(memberClub.getByRole('button', { name: `Join table ${tableCode}` })).toBeVisible();
+    const screenshot = await member.screenshot({ path: testInfo.outputPath('club-mobile.png') });
+    await testInfo.attach('Private club on mobile', { body: screenshot, contentType: 'image/png' });
+    await memberClub.getByRole('button', { name: `Join table ${tableCode}` }).click();
+    await expect(member.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+    await expect(member).toHaveURL(owner.url());
+  } finally {
+    await desktop.close();
+    await mobile.close();
+  }
+});

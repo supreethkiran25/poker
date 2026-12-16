@@ -7,3 +7,5 @@ The bootstrap migration creates `guest_friend_codes`, `guest_friendships`, `gues
 Run the built server against a separate database using `DATABASE_URL`. Use a fresh test database for end-to-end runs and take a snapshot before installing the migration on staging. A rollback can disable the feature flag and leave the new tables in place.
 
 The direct-invitation migration adds `guest_table_invites` and an inbox index. An invitation is scoped to the recipient, sender and live room ID, and expires after 30 minutes. Blocking removes outstanding invitations between the two guests. Joining still uses the regular seat and wallet checks.
+
+The private-club migration adds `guest_clubs`, `guest_club_members` and `guest_club_tables`. It keeps club memberships and ownership independent of the browser credential. Only current members can enter club tables. Older private tables are unaffected because they have no club association. `CLUBS_ENABLED=true` enables the feature explicitly. Production defaults to disabled. Club history summarizes persisted completed hands by table.

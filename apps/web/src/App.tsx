@@ -25,6 +25,7 @@ export function App() {
   const roomCode = roomState?.code;
   const voiceEnabled = roomState?.config.voiceEnabled && localStorage.getItem('pokercircle_disable_voice') !== 'true';
   const voice = useVoiceChat(game.socket, voiceEnabled && game.voiceAvailable !== false ? roomCode : undefined, game.isConnected);
+  const [createClubId, setCreateClubId] = useState<string>();
   const [panel, setPanel] = useState<'create' | 'join'>();
   const [inviteCode, setInviteCode] = useState(routeInvite);
   const [guestReady, setGuestReady] = useState(() => guestOnboarded() || Boolean(
@@ -150,7 +151,7 @@ export function App() {
   }
 
   function create(name: string, config: RoomConfig, buyIn?: number) {
-    game.createRoom(name, config, undefined, buyIn);
+    game.createRoom(name, config, undefined, buyIn, createClubId);
   }
 
   return <div className="min-h-dvh" data-app-state={lifecycle}>
@@ -167,7 +168,9 @@ export function App() {
       pending={game.roomRequest} error={game.errorNotification}
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
-      onOpenCreate={() => setPanel('create')} onOpenJoin={() => setPanel('join')}
+      clubsSocket={game.clubsAvailable ? game.socket ?? undefined : undefined}
+      onCreateClubTable={clubId => { setCreateClubId(clubId); setPanel('create'); }}
+      onOpenCreate={() => { setCreateClubId(undefined); setPanel('create'); }} onOpenJoin={() => setPanel('join')}
       onReconnect={game.reconnect} onRecoverGuest={game.recoverGuest} onStartNewGuest={() => { setGuestReady(false); game.startNewGuest(); }}
       guestReady={guestReady} onGuestReady={enterGuest} inviteCode={roomState ? '' : inviteCode}
       friendsSocket={game.socialAvailable ? game.socket ?? undefined : undefined}

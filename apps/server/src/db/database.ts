@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
+import { migrateClubs } from './clubs.js';
 import { migrateSocial } from './social.js';
 import { CONFIG } from '../config.js';
 import { openPostgres, type Storage } from './postgres.js';
@@ -111,6 +112,7 @@ function initDatabase(database: Storage): void {
     );
   `);
   migrateSocial(database);
+  migrateClubs(database);
   if (usesPostgres) {
     database.exec("ALTER TABLE hands ADD COLUMN IF NOT EXISTS showdown_hands TEXT DEFAULT '[]'");
     return;

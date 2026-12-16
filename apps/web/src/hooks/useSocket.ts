@@ -45,6 +45,7 @@ export function useSocket() {
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
 
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('poker_player_id') || '');
+  const [clubsAvailable, setClubsAvailable] = useState(false);
   const [socialAvailable, setSocialAvailable] = useState(false);
   const [voiceAvailable, setVoiceAvailable] = useState<boolean>();
   const [connection, setConnection] = useState<ConnectionState>('connecting');
@@ -167,7 +168,8 @@ export function useSocket() {
     socket.on('table:recovered', () => report('The server restarted. Your credits were restored from the last completed hand.'));
     socket.on('wallet:balance', ({ chips }: { chips: number }) => receiveWalletBalance(chips));
 
-    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean }) => {
+    socket.on('auth:success', (data: { playerId: string; sessionToken: string; name: string; avatar: string; activeRoomCode?: string; voiceAvailable?: boolean; socialAvailable?: boolean; clubsAvailable?: boolean }) => {
+      if (typeof data.clubsAvailable === 'boolean') setClubsAvailable(data.clubsAvailable);
       if (typeof data.socialAvailable === "boolean") setSocialAvailable(data.socialAvailable);
       if (typeof data.voiceAvailable === 'boolean') setVoiceAvailable(data.voiceAvailable);
       setPlayerId(data.playerId);
@@ -439,7 +441,7 @@ export function useSocket() {
   }, [roomState]);
 
   const createRoom = useCallback(
-    (hostName: string, config?: RoomConfig, selectedAvatar?: string, buyIn?: number) => {
+    (hostName: string, config?: RoomConfig, selectedAvatar?: string, buyIn?: number, clubId?: string) => {
       if (!beginRequest('create')) return;
       const av = selectedAvatar || avatar;
       setPlayerName(hostName);
@@ -452,6 +454,7 @@ export function useSocket() {
         avatar: av,
         config,
         buyIn,
+        clubId,
       });
     },
     [avatar, beginRequest]
@@ -619,6 +622,7 @@ export function useSocket() {
     submitFeedback,
     voiceAvailable,
     socialAvailable,
+    clubsAvailable,
     updateProfile,
     playerId,
     sessionToken,

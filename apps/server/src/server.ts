@@ -59,7 +59,7 @@ app.use('/api/', apiLimiter);
 app.get('/api/rooms/:code', (req: Request, res: Response) => {
   const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
   const room = code ? roomManager.getRoomByCode(code) : undefined;
-  if (!room) {
+  if (!room || room.clubId) {
     return res.status(404).json({ error: 'Room not found' });
   }
   return res.json({

@@ -1,3 +1,4 @@
+import { clubDetails, clubsFor, createClub, isClubMember, joinClub, linkClubTable, manageClub, ownsClub } from '../db/clubs.js';
 import { changeFriendship, createTableInvite, dismissTableInvite, friendsSnapshot, readTableInvite } from '../db/social.js';
 import { CONFIG } from '../config.js';
 import { z } from 'zod';
@@ -263,10 +264,50 @@ export function registerSocketHandlers(io: Server): void {
       }
       const invite = readTableInvite(playerId, input.data.id);
       const room = invite && roomManager.getRoomByCode(invite.roomCode);
-      if (!invite || !room || room.id !== invite.roomId || !room.players.has(invite.senderId)) {
+      if (!invite || !room || room.id !== invite.roomId || !room.players.has(invite.senderId) || (room.clubId && !isClubMember(room.clubId, playerId))) {
         return reply({ error: 'That table invitation is no longer available.' });
       }
       reply({ roomCode: room.code });
+    });
+
+    const clubCommand = z.discriminatedUnion('action', [
+      z.object({ action: z.literal('list') }),
+      z.object({ action: z.literal('details'), clubId: z.uuid() }),
+      z.object({ action: z.literal('create'), name: z.string().trim().min(2).max(40) }),
+      z.object({ action: z.literal('join'), invitation: z.string().regex(/^[a-f0-9]{32}$/) }),
+      z.object({ action: z.enum(['transfer', 'remove', 'leave', 'rotate']), clubId: z.uuid(), target: z.uuid().optional() }),
+    ]);
+
+    socket.on('clubs:command', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.CLUBS_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ error: 'Please wait before trying again.' });
+      const input = clubCommand.safeParse(payload);
+      if (!input.success) return reply({ error: 'Check the club information and try again.' });
+      const playerId = sessionData.player.playerId;
+      const command = input.data;
+      if (command.action === 'list') return reply({ clubs: clubsFor(playerId) });
+      let clubId: string | undefined;
+      if (command.action === 'create') clubId = createClub(playerId, command.name);
+      else if (command.action === 'join') clubId = joinClub(playerId, command.invitation);
+      else {
+        clubId = command.clubId;
+        if (command.action !== 'details') {
+          const authorized = command.action === 'leave' ? isClubMember(clubId, playerId) : ownsClub(clubId, playerId);
+          if (!authorized) return reply({ error: 'This club change is unavailable.' });
+          const target = command.action === 'leave' ? playerId : command.target;
+          const active = target ? roomManager.findRoomByPlayerId(target) : undefined;
+          if (['remove', 'leave'].includes(command.action) && active?.clubId === clubId) {
+            return reply({ error: 'That member must leave their club table first.' });
+          }
+          if (!manageClub(playerId, clubId, command.action, command.target)) {
+            return reply({ error: 'This club change is unavailable. Owners must transfer ownership before leaving.' });
+          }
+          if (command.action === 'leave') return reply({ clubs: clubsFor(playerId) });
+        }
+      }
+      const details = clubId && clubDetails(playerId, clubId);
+      if (!details) return reply({ error: 'That club or invitation is unavailable.' });
+      reply({ club: { ...details, tables: details.tables.filter(table => roomManager.getRoomByCode(table.code)?.id === table.id) } });
     });
 
     function roomSnapshot(room: Room) {
@@ -311,7 +352,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);
@@ -382,9 +423,18 @@ export function registerSocketHandlers(io: Server): void {
       sessionData.player.avatar = parsed.data.avatar;
 
       const playerId = sessionData.player.playerId;
+      const clubId = parsed.data.clubId;
+      if (clubId && (!handshakeComplete || !CONFIG.CLUBS_ENABLED || !isClubMember(clubId, playerId))) {
+        socket.emit('error:notification', { code: 'CLUB_REQUIRED', message: 'Club membership is required.' });
+        return;
+      }
       const buyIn = parsed.data.buyIn ?? parsed.data.config?.startingChips ?? DEFAULT_ROOM_CONFIG.startingChips;
       const room = roomManager.createRoom(playerId, sessionData.player.name, sessionData.player.avatar, parsed.data.config, buyIn);
       try {
+        if (clubId) {
+          room.clubId = clubId;
+          linkClubTable(clubId, room.id, room.code);
+        }
         fundSeat(playerId, room.id, buyIn, 'Entry');
       } catch (error) {
         roomManager.removeRoom(room.code);
@@ -488,6 +538,10 @@ export function registerSocketHandlers(io: Server): void {
         return;
       }
 
+      if (room.clubId && (!handshakeComplete || !isClubMember(room.clubId, sessionData.player.playerId))) {
+        socket.emit('error:notification', { code: 'CLUB_REQUIRED', message: 'Club membership is required.' });
+        return;
+      }
       if (!confirmRoomAvailable(room.code)) return;
       sessionData.player = authenticateSession(sessionData.player.sessionToken, parsed.data.playerName, parsed.data.avatar);
 

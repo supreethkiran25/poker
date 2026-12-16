@@ -1,3 +1,4 @@
+import { ClubsSheet } from '../components/ClubsSheet.js';
 import type { Socket } from 'socket.io-client';
 import { FriendsSheet } from '../components/FriendsSheet.js';
 import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -23,6 +24,8 @@ export const guestOnboarded = () => localStorage.getItem('pokercircle_onboarded'
 
 interface LandingProps {
   friendsSocket?: Socket;
+  clubsSocket?: Socket;
+  onCreateClubTable?: (id: string) => void;
   onJoinFriendTable?: (code: string) => void;
   playerName: string;
   avatar: string;
@@ -168,7 +171,7 @@ export function LandingPage(props: LandingProps) {
     props.friendsSocket?.on('friends:invitation', notice);
     return () => { props.friendsSocket?.off('friends:invitation', notice); };
   }, [props.friendsSocket]);
-  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends'>();
+  const [panel, setPanel] = useState<'practice' | 'rules' | 'privacy' | 'help' | 'reset' | 'feedback' | 'friends' | 'clubs'>();
   const [queued, setQueued] = useState<(() => void) | null>(null);
   const connected = connection === 'connected';
   const inviteOnboarding = useRef('');
@@ -245,6 +248,9 @@ export function LandingPage(props: LandingProps) {
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
+      {section === 'tables' && props.clubsSocket && <section className="club-profile"><h2>Private clubs</h2>
+        <button className="club-button" onClick={() => start(() => setPanel('clubs'))}>Open clubs</button>
+      </section>}
       {section === 'profile' && <>
         <section className="club-profile"><h2>Guest profile</h2>
           {props.activeTable ? <p>Leave your active table to edit your name or avatar.</p> : guestReady ? <GuestForm name={playerName} avatar={avatar} isNew={false} enabled={connected} update={props.updateProfile} done={() => {}} /> : <button className="club-button club-primary" onClick={() => start(() => {})}>Set up guest profile</button>}
@@ -262,6 +268,11 @@ export function LandingPage(props: LandingProps) {
       </>}
     </main>
     {queued && <Sheet title="Set up your guest profile" onClose={() => setQueued(null)}><GuestForm name={playerName} avatar={avatar} isNew enabled={connected} update={props.updateProfile} done={() => { onGuestReady(); setQueued(null); queued(); }}/></Sheet>}
+    {panel === 'clubs' && props.clubsSocket && <ClubsSheet socket={props.clubsSocket}
+      initialInvitation={new URLSearchParams(location.search).get('club') ?? ''}
+      onCreateTable={props.activeTable ? undefined : id => { setPanel(undefined); props.onCreateClubTable?.(id); }}
+      onJoinTable={props.activeTable ? undefined : code => { setPanel(undefined); props.onJoinFriendTable?.(code); }}
+      onClose={() => setPanel(undefined)}/>}
     {panel === 'friends' && props.friendsSocket && <FriendsSheet socket={props.friendsSocket}
       initialCode={new URLSearchParams(location.search).get('friend') ?? ''}
       tableOpen={Boolean(props.activeTable)} onJoin={props.activeTable ? undefined : code => {
