@@ -64,6 +64,8 @@ interface SocketSessionData {
 
 }
 
+const turnCredentialTimesByPlayer = new Map<string, number[]>();
+
 export function registerSocketHandlers(io: Server): void {
   io.on('connection', (socket: Socket) => {
     // Session state attached to socket
@@ -1134,7 +1136,15 @@ export function registerSocketHandlers(io: Server): void {
       }
 
       let iceServers: { urls: string | string[]; username?: string; credential?: string }[] = [];
-      if (CONFIG.CLOUDFLARE_TURN_KEY_ID && CONFIG.CLOUDFLARE_TURN_API_TOKEN && allowMessage(turnTimes, 3)) {
+      const playerTurnAllowed = allowMessage(
+        turnCredentialTimesByPlayer.get(sessionData.player.playerId) ?? (() => {
+          const arr: number[] = [];
+          turnCredentialTimesByPlayer.set(sessionData.player.playerId, arr);
+          return arr;
+        })(),
+        5
+      );
+      if (CONFIG.CLOUDFLARE_TURN_KEY_ID && CONFIG.CLOUDFLARE_TURN_API_TOKEN && allowMessage(turnTimes, 3) && playerTurnAllowed) {
         try {
           const response = await fetch(
             `https://rtc.live.cloudflare.com/v1/turn/keys/${CONFIG.CLOUDFLARE_TURN_KEY_ID}/credentials/generate-ice-servers`,
