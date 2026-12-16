@@ -169,3 +169,20 @@ it('keeps a sitting-out seat funded and skips its blinds and turn until return',
   expect(engine.toPublicState(actor).players.find(player => player.id === actor)?.holeCards).toHaveLength(2);
   expect(engine.getPlayers().reduce((sum, player) => sum + (player?.chips ?? 0), 0) + engine.toPublicState(actor).pot).toBe(3000);
 });
+
+it('resizes between hands without renumbering occupied seats', () => {
+  const config = { ...DEFAULT_ROOM_CONFIG, maxPlayers: 6 };
+  const engine = new PokerEngine(config);
+  engine.addPlayer('a', 'Alex', 'avatar-1', 0);
+  engine.addPlayer('b', 'Blair', 'avatar-1', 4);
+  engine.addPlayer('c', 'Casey', 'avatar-1', 5);
+  expect(() => engine.updateConfig({ ...config, maxPlayers: 2 })).toThrow();
+  engine.removePlayer('c');
+  engine.updateConfig({ ...config, maxPlayers: 2 });
+  expect(engine.getPlayer('b')?.seatIndex).toBe(4);
+  expect(() => engine.addPlayer('c', 'Casey', 'avatar-1')).toThrow('Table is full');
+  engine.updateConfig({ ...config, maxPlayers: 10 });
+  expect(engine.addPlayer('c', 'Casey', 'avatar-1', 9).seatIndex).toBe(9);
+  engine.startHand();
+  expect(() => engine.updateConfig(config)).toThrow();
+});

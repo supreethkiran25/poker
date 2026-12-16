@@ -7,7 +7,7 @@ export function HostControls({ room, socket, onClose }: { room: RoomPublicState;
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [confirmation, setConfirmation] = useState<{ action: 'remove' | 'transfer'; target: string; name: string }>();
-  async function submit(payload: { action: 'lock'; locked: boolean } | { action: 'remove' | 'transfer'; target: string }) {
+  async function submit(payload: { action: 'capacity'; seats: number } | { action: 'lock'; locked: boolean } | { action: 'remove' | 'transfer'; target: string }) {
     setPending(true);
     try {
       const reply = await socket.timeout(4000).emitWithAck('room:host-control', payload);
@@ -15,7 +15,7 @@ export function HostControls({ room, socket, onClose }: { room: RoomPublicState;
       else {
         setConfirmation(undefined);
         if (payload.action === 'transfer') onClose();
-        else setMessage(payload.action === 'lock' ? (payload.locked ? 'Table locked.' : 'Table unlocked.') : 'Guest removed.');
+        else setMessage(payload.action === 'lock' ? (payload.locked ? 'Table locked.' : 'Table unlocked.') : payload.action === 'capacity' ? 'Seat capacity updated.' : 'Guest removed.');
       }
     } catch {
       setMessage('The table could not be updated.');
@@ -28,6 +28,12 @@ export function HostControls({ room, socket, onClose }: { room: RoomPublicState;
       <button className="club-button" disabled={pending} onClick={() => void submit({ action: 'lock', locked: !room.locked })}>
         {room.locked ? 'Unlock table' : 'Lock table'}
       </button>
+      <label htmlFor="host-seat-capacity">Seat capacity</label>
+      <select id="host-seat-capacity" value={room.config.maxPlayers} disabled={pending || room.status === 'PLAYING'}
+        onChange={event => void submit({ action: 'capacity', seats: Number(event.target.value) })}>
+        {Array.from({ length: 9 }, (_, index) => index + 2).filter(count => count >= room.players.length)
+          .map(count => <option key={count} value={count}>{count}</option>)}
+      </select>
       {!!room.locked && <p>New guests cannot take a seat.</p>}
       {room.players.filter(player => player.id !== room.hostId && !player.isBot).map(player => <section className="club-form" key={player.id}>
         <strong>{player.name}</strong>

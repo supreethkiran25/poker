@@ -40,7 +40,9 @@ export function LobbyView({
   const [panel, setPanel] = useState<'invite' | 'bots' | 'leave' | 'friends' | 'host'>();
   const [copied, setCopied] = useState('');
   const me = roomState.players.find(player => player.id === myPlayerId);
-  const seats = Array.from({ length: roomState.config.maxPlayers }, (_, i) => roomState.players.find(player => player.seatIndex === i));
+  const seats = Array.from({ length: 10 }, (_, index) => ({
+    index, player: roomState.players.find(player => player.seatIndex === index),
+  })).filter(seat => seat.player || vacancies-- > 0);
   const canStart = connected && Boolean(me?.isHost) && roomState.players.length > 1 && roomState.players.every(player => player.isReady && player.isConnected);
   const link = roomInvite(roomState.code);
 
@@ -63,7 +65,7 @@ export function LobbyView({
     <div className="lobby-grid">
       <section aria-label="Seats" className="lobby-seats">
         <h2><Users size={18}/> {roomState.players.length} of {roomState.config.maxPlayers} seats filled</h2>
-        <ol>{seats.map((player, i) => <li key={i}>
+        <ol>{seats.map(({ player, index: i }) => <li key={i}>
           <span className="club-avatar" aria-hidden="true">{player?.isBot ? <Bot size={18}/> : player ? ['♠','♥','♣','♦','✦','●'][Number(player.avatar.match(/^avatar-([1-6])$/)?.[1] ?? 1) - 1] : <CircleDot size={15}/>}</span>
           <span><b>{player?.name ?? 'Open seat'}</b><small>{player ? `Seat ${i + 1} · ${formatChips(player.chips)} chips` : `Seat ${i + 1}`}</small></span>
           {player && <div className="lobby-seat-status">

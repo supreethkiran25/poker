@@ -85,6 +85,11 @@ export class PokerEngine {
     if (this.phase !== 'WAITING_FOR_PLAYERS' && this.phase !== 'HAND_COMPLETE') {
       throw new Error('Cannot update configuration during an active hand');
     }
+    if (!Number.isInteger(newConfig.maxPlayers) || newConfig.maxPlayers < 2 || newConfig.maxPlayers > 10 ||
+        newConfig.maxPlayers < this.players.filter(Boolean).length) {
+      throw new Error('Seat capacity must be between 2 and 10 and cover all occupied seats.');
+    }
+    while (this.players.length < newConfig.maxPlayers) this.players.push(null);
     this.config = newConfig;
   }
 
@@ -125,12 +130,14 @@ export class PokerEngine {
       return existing;
     }
 
+    if (this.players.filter(Boolean).length >= this.config.maxPlayers) throw new Error('Table is full');
+
     let targetSeat = seatIndex;
     if (targetSeat === undefined || this.players[targetSeat] !== null) {
       targetSeat = this.players.findIndex((p) => p === null);
     }
 
-    if (targetSeat === -1 || targetSeat >= this.config.maxPlayers) {
+    if (targetSeat === -1 || targetSeat >= this.players.length) {
       throw new Error('Table is full');
     }
 

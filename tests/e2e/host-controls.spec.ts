@@ -22,6 +22,9 @@ test('host can lock entry, transfer host and remove a guest between hands', asyn
     await join.getByRole('button', { name: 'Join table' }).click();
     await expect(guest.getByRole('heading', { name: 'Friday Hold’em' })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Host controls' })).toHaveCount(0);
+    await hostPanel.getByLabel('Seat capacity').selectOption('2');
+    await expect(hostPanel.getByRole('status')).toHaveText('Seat capacity updated.');
+    await expect(guest.getByRole('heading', { name: '2 of 2 seats filled' })).toBeVisible();
     await hostPanel.getByRole('button', { name: 'Transfer host to Blair' }).click();
     await hostPanel.getByRole('button', { name: 'Confirm' }).click();
     await guest.getByRole('button', { name: 'Host controls' }).click();
