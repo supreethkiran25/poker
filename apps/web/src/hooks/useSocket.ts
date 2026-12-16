@@ -266,8 +266,17 @@ export function useSocket() {
       roomStateRef.current = state;
     });
 
+    socket.on('disconnect', () => {
+      actionPendingRef.current = false;
+      setActionPending(false);
+    });
+
     socket.on('game:state', (state: GamePublicState) => {
       if (!roomStateRef.current) return;
+      if (actionPendingRef.current && state.actionRevision !== prevGameStateRef.current?.actionRevision) {
+        actionPendingRef.current = false;
+        setActionPending(false);
+      }
       if (requestRef.current === 'start' && state.phase !== 'WAITING_FOR_PLAYERS') finishRequest();
       const prevState = prevGameStateRef.current;
       prevGameStateRef.current = state;
@@ -553,9 +562,12 @@ export function useSocket() {
     if (actionPendingRef.current || !state?.legalActions.some(action => action.type === type)) return;
     actionPendingRef.current = true;
     setActionPending(true);
+    const actionId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     socket.timeout(5000).emit('game:action', {
       roomCode: roomState.code,
-      actionId: crypto.randomUUID(),
+      actionId,
       revision: state.actionRevision,
       type,
       amount,
