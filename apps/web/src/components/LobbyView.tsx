@@ -1,3 +1,4 @@
+import { HostControls } from './HostControls.js';
 import { SpectatorControls } from './SpectatorSheet.js';
 import type { Socket } from 'socket.io-client';
 import { FriendsSheet } from './FriendsSheet.js';
@@ -12,6 +13,7 @@ import { copyInvite, roomInvite } from '../utils/invite.js';
 interface LobbyViewProps {
   roomState: RoomPublicState;
   spectatorSocket?: Socket;
+  hostControlsSocket?: Socket;
   friendsSocket?: Socket;
   myPlayerId: string;
   isVoiceActive?: boolean;
@@ -32,10 +34,10 @@ interface LobbyViewProps {
 }
 
 export function LobbyView({
-  roomState, spectatorSocket, friendsSocket, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
+  roomState, spectatorSocket, hostControlsSocket, friendsSocket, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, onToggleMute,
   onToggleReady, onStartGame, onLeaveRoom, onMinimize, onAddBot, onRemoveBot, onFillBots, onClearBots, connected = true, starting = false,
 }: LobbyViewProps) {
-  const [panel, setPanel] = useState<'invite' | 'bots' | 'leave' | 'friends'>();
+  const [panel, setPanel] = useState<'invite' | 'bots' | 'leave' | 'friends' | 'host'>();
   const [copied, setCopied] = useState('');
   const me = roomState.players.find(player => player.id === myPlayerId);
   const seats = Array.from({ length: roomState.config.maxPlayers }, (_, i) => roomState.players.find(player => player.seatIndex === i));
@@ -78,6 +80,7 @@ export function LobbyView({
         {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
         {onToggleMute && <button className="club-button" onClick={onToggleMute}>{isVoiceActive && !isMuted ? <Mic size={18}/> : <MicOff size={18}/>} {isVoiceActive && !isMuted ? 'Mute microphone' : 'Enable microphone'}</button>}
         {me?.isHost ? <>
+          {hostControlsSocket && <button className="club-button" onClick={() => setPanel('host')}>Host controls</button>}
           <button className="club-button" disabled={!connected} onClick={() => setPanel('bots')}><Bot size={18}/> Manage bots</button>
           <button className="club-button club-primary" disabled={!canStart || starting} onClick={onStartGame}><Play size={18}/> {starting ? 'Starting…' : 'Start game'}</button>
           {!canStart && <p>At least two connected players must be ready.</p>}
@@ -85,6 +88,7 @@ export function LobbyView({
       </section>
     </div>
     {panel === 'bots' && <AddBotModal isOpen roomState={roomState} onClose={() => setPanel(undefined)} onAddBot={onAddBot} onRemoveBot={onRemoveBot} onFillBots={onFillBots} onClearBots={onClearBots}/>}
+    {panel === 'host' && hostControlsSocket && me?.isHost && <HostControls room={roomState} socket={hostControlsSocket} onClose={() => setPanel(undefined)}/>}
     {panel === 'friends' && friendsSocket && <FriendsSheet socket={friendsSocket} tableOpen initialCode="" onClose={() => setPanel('invite')}/>}
     {panel === 'invite' && <Sheet title="Invite friends" onClose={() => setPanel(undefined)}><div className="club-form">
       <label htmlFor="lobby-invite">Invite link</label><input id="lobby-invite" readOnly value={link} onFocus={event => event.target.select()}/>

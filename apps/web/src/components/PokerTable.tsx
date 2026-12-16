@@ -1,3 +1,4 @@
+import { HostControls } from './HostControls.js';
 import type { Socket } from 'socket.io-client';
 import { SpectatorControls } from './SpectatorSheet.js';
 import { HandRecap } from '../features/table/HandRecap.js';
@@ -22,6 +23,7 @@ import type { TableAlert } from '../hooks/useSocket.js';
 interface PokerTableProps {
   roomState: RoomPublicState;
   spectatorSocket?: Socket;
+  hostControlsSocket?: Socket;
   gameState: GamePublicState;
   myPlayerId: string;
   isVoiceActive?: boolean;
@@ -50,10 +52,10 @@ interface PokerTableProps {
   onClearBots?: () => void;
 }
 
-type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players';
+type Panel = 'menu' | 'invite' | 'bots' | 'ledger' | 'leave' | 'history' | 'rebuy' | 'rules' | 'settings' | 'recap' | 'players' | 'host';
 
 export function PokerTable({
-  roomState, spectatorSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
+  roomState, spectatorSocket, hostControlsSocket, gameState, myPlayerId, isVoiceActive, isMuted, voiceUnavailable, speakingPeers = {}, tableAlerts = [],
   onSitOut, actionPending, leaving, onToggleMute, onAction, onLeaveRoom, onMinimize, onOpenChat, onRebuyChips, onReadyForNextHand,
   onDealNextHand, onUpdateConfig, unreadChatCount = 0, onAddBot, onRemoveBot, onFillBots, onClearBots,
   practice = false, actionBlocked = false,
@@ -121,6 +123,7 @@ export function PokerTable({
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
       {voiceUnavailable && <p>Voice chat is unavailable in this beta.</p>}
       {!practice && <button className="club-button" onClick={() => { setCopyState(''); setPanel('invite'); }}><Share2 size={17}/> Invite friends</button>}
+      {!practice && me?.isHost && hostControlsSocket && <button className="club-button" onClick={() => setPanel('host')}>Host controls</button>}
       {onSitOut && me && <button className="club-button" onClick={() => { onSitOut(!me.sittingOut); close(); }}>
         {me.sittingOut ? 'Return next hand' : 'Sit out next hand'}
       </button>}

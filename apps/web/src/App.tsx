@@ -130,6 +130,7 @@ export function App() {
     onToggleMute: voiceEnabled && game.voiceAvailable !== false && game.isConnected ? voice.toggleMute : undefined,
   };
   const tableControls = {
+    hostControlsSocket: game.hostControlsAvailable ? game.socket ?? undefined : undefined,
     spectatorSocket: game.spectatorsAvailable ? game.socket ?? undefined : undefined,
     onLeaveRoom: game.leaveRoom,
     onMinimize: () => {

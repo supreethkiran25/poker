@@ -42,6 +42,8 @@ export interface RoomPlayer {
 
 export class Room {
   public isPractice = false;
+  public locked = false;
+  public readonly removedGuests = new Set<string>();
   public clubId?: string;
   public gameNightId?: string;
   public spectatorToken?: string;
@@ -423,6 +425,15 @@ export class Room {
       p.socketId = socketId;
       this.engine.setPlayerConnection(id, isConnected);
     }
+  }
+
+  public transferHost(playerId: string): boolean {
+    const player = this.players.get(playerId);
+    if (!player || player.isBot || !player.isConnected) return false;
+    for (const member of this.players.values()) member.isHost = member.id === playerId;
+    this.hostId = playerId;
+    this.engine.setHost(playerId);
+    return true;
   }
 
   public setSittingOut(playerId: string, sittingOut: boolean): void {
@@ -839,6 +850,7 @@ export class Room {
       code: this.code,
       status: this.engine.isHandInProgress() ? 'PLAYING' : 'LOBBY',
       hostId: this.hostId,
+      locked: this.locked,
       config: this.config,
       players: playersList,
       createdAt: this.createdAt,

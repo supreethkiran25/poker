@@ -454,6 +454,7 @@ export interface RoomLedgerSummary {
 }
 
 export interface RoomPublicState {
+  locked?: boolean;
   code: string;
   status: RoomStatus;
   hostId: string;

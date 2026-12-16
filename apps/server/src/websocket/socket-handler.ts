@@ -441,7 +441,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('table:recovered');
       }
       socket.join(`wallet:${playerId}`);
-      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED, presetsAvailable: CONFIG.PRESETS_ENABLED });
+      socket.emit('auth:success', { ...sessionData.player, activeRoomCode: room?.code, voiceAvailable: CONFIG.VOICE_ENABLED, socialAvailable: CONFIG.SOCIAL_ENABLED, clubsAvailable: CONFIG.CLUBS_ENABLED, spectatorsAvailable: CONFIG.SPECTATORS_ENABLED, replayAvailable: CONFIG.REPLAY_ENABLED, statisticsAvailable: CONFIG.STATISTICS_ENABLED, sitOutAvailable: CONFIG.SIT_OUT_ENABLED, presetsAvailable: CONFIG.PRESETS_ENABLED, hostControlsAvailable: CONFIG.HOST_CONTROLS_ENABLED });
       sendWallet();
       if (room) {
         bindRoom(room);
@@ -642,6 +642,12 @@ export function registerSocketHandlers(io: Server): void {
         socket.emit('error:notification', { code: 'CLUB_REQUIRED', message: 'Club membership is required.' });
         return;
       }
+      const joiningId = sessionData.player.playerId;
+      if (room.removedGuests.has(joiningId) || (room.locked && !room.players.has(joiningId))) {
+        socket.emit('error:notification', { code: 'ROOM_CLOSED', message: 'This table is closed to you.' });
+        return;
+      }
+
       if (!confirmRoomAvailable(room.code)) return;
       sessionData.player = authenticateSession(sessionData.player.sessionToken, parsed.data.playerName, parsed.data.avatar);
 
@@ -679,6 +685,45 @@ export function registerSocketHandlers(io: Server): void {
 
       room.setPlayerReady(sessionData.player.playerId, parsed.data.ready);
       broadcastRoomState(room);
+    });
+
+    const hostCommand = z.discriminatedUnion('action', [
+      z.object({ action: z.literal('lock'), locked: z.boolean() }),
+      z.object({ action: z.enum(['remove', 'transfer']), target: z.uuid() }),
+    ]);
+    socket.on('room:host-control', (payload: unknown, reply: unknown) => {
+      if (!CONFIG.HOST_CONTROLS_ENABLED || !handshakeComplete || typeof reply !== 'function') return;
+      if (!checkRateLimit()) return reply({ error: 'Please wait before trying again.' });
+      const parsed = hostCommand.safeParse(payload);
+      const room = seatedRoom(sessionData.currentRoomCode);
+      if (!parsed.success || !room || room.isPractice || room.hostId !== sessionData.player.playerId) {
+        return reply({ error: 'Only the private-table host can make this change.' });
+      }
+      const change = parsed.data;
+      if (change.action === 'lock') {
+        room.locked = change.locked;
+      } else {
+        const target = room.players.get(change.target);
+        if (!target || target.isBot || target.id === room.hostId) return reply({ error: 'Select another guest.' });
+        if (change.action === 'transfer') {
+          if (!room.transferHost(target.id)) return reply({ error: 'Host can only be transferred to a connected guest.' });
+        } else {
+          if (room.engine.isHandInProgress()) return reply({ error: 'Wait until the hand ends before removing a guest.' });
+          room.removePlayer(target.id, true);
+          room.removedGuests.add(target.id);
+          const peer = target.socketId ? io.sockets.sockets.get(target.socketId) : undefined;
+          if (peer) {
+            peer.leave(`room:${room.code}`);
+            peer.leave(`voice:${room.code}`);
+            peer.to(`voice:${room.code}`).emit('voice:peer-left', { playerId: target.id, socketId: peer.id });
+            peer.emit('room:left');
+          }
+          io.to(`wallet:${target.id}`).emit('wallet:balance', { chips: balance(target.id) });
+        }
+      }
+      broadcastRoomState(room);
+      broadcastGameState(room);
+      reply({ ok: true });
     });
 
     // 4b. Update Room Config (Host only)

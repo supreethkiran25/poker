@@ -5,6 +5,7 @@ export const CONFIG = {
   PORT: process.env.PORT ? parseInt(process.env.PORT, 10) : 4000,
   CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   NODE_ENV: process.env.NODE_ENV || 'development',
+  HOST_CONTROLS_ENABLED: process.env.HOST_CONTROLS_ENABLED === 'true' || (process.env.HOST_CONTROLS_ENABLED === undefined && process.env.NODE_ENV !== 'production'),
   PRESETS_ENABLED: process.env.PRESETS_ENABLED === 'true' || (process.env.PRESETS_ENABLED === undefined && process.env.NODE_ENV !== 'production'),
   SIT_OUT_ENABLED: process.env.SIT_OUT_ENABLED === 'true' || (process.env.SIT_OUT_ENABLED === undefined && process.env.NODE_ENV !== 'production'),
   STATISTICS_ENABLED: process.env.STATISTICS_ENABLED === 'true' || (process.env.STATISTICS_ENABLED === undefined && process.env.NODE_ENV !== 'production'),
