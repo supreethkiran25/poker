@@ -20,5 +20,7 @@ export const CONFIG = {
   VOICE_TURN_URLS: (process.env.VOICE_TURN_URLS ?? '').split(',').map(url => url.trim())
     .filter(url => /^turns?:[^\s]+$/.test(url)),
   VOICE_TURN_SECRET: process.env.VOICE_TURN_SECRET,
+  CLOUDFLARE_TURN_KEY_ID: process.env.CLOUDFLARE_TURN_KEY_ID,
+  CLOUDFLARE_TURN_API_TOKEN: process.env.CLOUDFLARE_TURN_API_TOKEN,
   SQLITE_PATH: process.env.SQLITE_PATH || './poker.sqlite',
 };

@@ -141,6 +141,7 @@ export function registerSocketHandlers(io: Server): void {
     const chatTimes: number[] = [];
     const reactionTimes: number[] = [];
     const signalTimes: number[] = [];
+    const turnTimes: number[] = [];
     const friendChanges: number[] = [];
 
     function allowMessage(times: number[], limit: number): boolean {
@@ -1108,7 +1109,7 @@ export function registerSocketHandlers(io: Server): void {
     });
 
     // 10. Voice Signaling (WebRTC Mesh Audio)
-    socket.on('voice:join', (payload: { roomCode: string }) => {
+    socket.on('voice:join', async (payload: { roomCode: string }) => {
       const parsed = voiceRoomSchema.safeParse(payload);
       if (!parsed.success || !checkRateLimit()) return;
       const { roomCode } = parsed.data;
@@ -1131,14 +1132,42 @@ export function registerSocketHandlers(io: Server): void {
           }
         }
       }
-      const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
-      const username = `${expiresAt}:${sessionData.player.playerId}`;
-      const relay = CONFIG.VOICE_TURN_URLS.length && CONFIG.VOICE_TURN_SECRET ? {
-        urls: CONFIG.VOICE_TURN_URLS,
-        username,
-        credential: createHmac('sha1', CONFIG.VOICE_TURN_SECRET).update(username).digest('base64'),
-      } : undefined;
-      socket.emit('voice:peers', { peers, relay });
+
+      let iceServers: { urls: string | string[]; username?: string; credential?: string }[] = [];
+      if (CONFIG.CLOUDFLARE_TURN_KEY_ID && CONFIG.CLOUDFLARE_TURN_API_TOKEN && allowMessage(turnTimes, 3)) {
+        try {
+          const response = await fetch(
+            `https://rtc.live.cloudflare.com/v1/turn/keys/${CONFIG.CLOUDFLARE_TURN_KEY_ID}/credentials/generate-ice-servers`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${CONFIG.CLOUDFLARE_TURN_API_TOKEN}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ ttl: 3600 }),
+              signal: AbortSignal.timeout(3000),
+            }
+          );
+          if (response.ok) {
+            const data = (await response.json()) as { iceServers?: { urls: string | string[]; username?: string; credential?: string }[] };
+            if (Array.isArray(data.iceServers)) {
+              iceServers = data.iceServers;
+            }
+          }
+        } catch {
+          // Fall back to STUN-only or static TURN if Cloudflare API is unreachable
+        }
+      } else if (CONFIG.VOICE_TURN_URLS.length && CONFIG.VOICE_TURN_SECRET) {
+        const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+        const username = `${expiresAt}:${sessionData.player.playerId}`;
+        iceServers = [{
+          urls: CONFIG.VOICE_TURN_URLS,
+          username,
+          credential: createHmac('sha1', CONFIG.VOICE_TURN_SECRET).update(username).digest('base64'),
+        }];
+      }
+
+      socket.emit('voice:peers', { peers, iceServers });
       if (!alreadyJoined) socket.to(channel).emit('voice:peer-joined', {
         playerId: sessionData.player.playerId,
         socketId: socket.id,
