@@ -21,6 +21,8 @@ export function CreateRoomModal({ initialName, connected, pending, voiceAvailabl
   const [config, setConfig] = useMobileDraft<RoomConfig>(createDraftKeys[0], () => ({ ...DEFAULT_ROOM_CONFIG, maxPlayers: 6, startingChips: Math.min(10000, coins) }));
   const [buyIn, setBuyIn] = useMobileDraft(createDraftKeys[2], () => '');
   const [startingStack, setStartingStack] = useMobileDraft(createDraftKeys[1], () => String(config.startingChips));
+  const [smallBlind, setSmallBlind] = useMobileDraft(createDraftKeys[3], () => String(config.smallBlind || DEFAULT_ROOM_CONFIG.smallBlind));
+  const [bigBlind, setBigBlind] = useMobileDraft(createDraftKeys[4], () => String(config.bigBlind || DEFAULT_ROOM_CONFIG.bigBlind));
   const [message, setMessage] = useState('');
   function update<K extends keyof RoomConfig>(key: K, value: RoomConfig[K]) {
     setConfig(current => ({ ...current, [key]: value }));
@@ -30,7 +32,10 @@ export function CreateRoomModal({ initialName, connected, pending, voiceAvailabl
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || !connected) return;
-    const result = RoomConfigSchema.safeParse({ ...config, startingChips: Number(startingStack) });
+    if (smallBlind === '' || bigBlind === '') return setMessage('Enter both blinds in Advanced settings.');
+    const result = RoomConfigSchema.safeParse({
+      ...config, startingChips: Number(startingStack), smallBlind: Number(smallBlind), bigBlind: Number(bigBlind),
+    });
     if (!result.success) return setMessage(result.error.issues[0].message);
     const amount = buyIn === '' ? result.data.startingChips : Number(buyIn);
     if (amount > coins) return setMessage('Your starting stack exceeds your available credits.');
@@ -54,8 +59,8 @@ export function CreateRoomModal({ initialName, connected, pending, voiceAvailabl
         <label htmlFor="host-name">Your display name</label><input id="host-name" value={displayName} maxLength={25} required onChange={e => setDisplayName(e.target.value)}/>
         <label htmlFor="host-buy-in">Your stack override</label><input id="host-buy-in" type="number" min={0} max={coins} step={1} value={buyIn} onChange={e => setBuyIn(e.target.value)} placeholder="Use starting stack"/>
         <div className="club-form-columns">
-          <label htmlFor="small-blind">Small blind<input id="small-blind" type="number" min={1} max={500000} step={1} value={config.smallBlind} onChange={e => update('smallBlind', Number(e.target.value))}/></label>
-          <label htmlFor="big-blind">Big blind<input id="big-blind" type="number" min={2} max={1000000} step={1} value={config.bigBlind} onChange={e => update('bigBlind', Number(e.target.value))}/></label>
+          <label htmlFor="small-blind">Small blind<input id="small-blind" type="number" min={1} max={500000} step={1} inputMode="numeric" value={smallBlind} onChange={event => { setSmallBlind(event.target.value.replace(/^0+(?=\d)/, '')); setMessage(''); }}/></label>
+          <label htmlFor="big-blind">Big blind<input id="big-blind" type="number" min={2} max={1000000} step={1} inputMode="numeric" value={bigBlind} onChange={event => { setBigBlind(event.target.value.replace(/^0+(?=\d)/, '')); setMessage(''); }}/></label>
         </div>
         <label htmlFor="turn-time">Turn time</label>
         <select id="turn-time" value={config.turnTimerSeconds}

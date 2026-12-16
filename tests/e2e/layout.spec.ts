@@ -18,6 +18,14 @@ test('home, setup, lobby and profile fit the viewport', async ({page}) => {
   const create = page.getByRole('dialog',{name:'Create a private table'});
   await noOverflow();
   await capture('create');
+  await create.getByText('Advanced settings', { exact: true }).click();
+  for (const [label, value] of [['Small blind', '5'], ['Big blind', '10']]) {
+    const blind = create.getByLabel(label, { exact: true });
+    await blind.clear();
+    await expect(blind).toHaveValue('');
+    await blind.pressSequentially(value);
+    await expect(blind).toHaveValue(value);
+  }
   await create.getByRole('button',{name:'Create table'}).click();
   await expect(page.getByRole('heading',{name:'Waiting room'})).toBeVisible();
   await noOverflow();
