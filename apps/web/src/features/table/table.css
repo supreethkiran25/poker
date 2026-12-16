@@ -125,3 +125,6 @@
 }
 
 .recap-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.table-notification { position: fixed; inset-inline: 12px; top: max(60px, env(safe-area-inset-top)); z-index: 26; pointer-events: none; width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--club-line); border-radius: 8px; background: var(--club-surface); color: var(--club-text); font-size: 13px; }
+.table-notification svg { flex: none; color: var(--club-accent); }

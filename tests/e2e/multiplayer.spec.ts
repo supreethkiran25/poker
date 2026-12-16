@@ -270,3 +270,73 @@ test('touch invite continues after onboarding and Back closes chat without leavi
     await desktop.close();
   }
 });
+
+test('a returning guest keeps their profile and seat after browser storage is reopened', async ({ browser, browserName }) => {
+  const first = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: [] });
+  let reopened: Awaited<ReturnType<typeof browser.newContext>> | undefined;
+  try {
+    const page = await first.newPage();
+    await page.goto('http://127.0.0.1:4411/');
+    await createTable(page, 'Avery');
+    const room = page.url();
+    const identity = await page.evaluate(() => localStorage.getItem('poker_player_id'));
+    expect(identity).toBeTruthy();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Friday Hold’em' })).toBeVisible();
+    const storageState = await first.storageState();
+    await first.close();
+    reopened = await browser.newContext({ storageState, viewport: { width: 390, height: 844 } });
+    const restored = await reopened.newPage();
+    await restored.goto('http://127.0.0.1:4411/');
+    await expect(restored).toHaveURL(room);
+    await expect(restored.getByRole('heading', { name: 'Friday Hold’em' })).toBeVisible();
+    expect(await restored.evaluate(() => localStorage.getItem('poker_player_id'))).toBe(identity);
+    await expect(restored.getByRole('dialog', { name: 'Set up your guest profile' })).toHaveCount(0);
+    if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') {
+      await restored.screenshot({ path: `${process.env.POKER_SCREENSHOTS}/390-restored-lobby.png` });
+    }
+  } finally {
+    await reopened?.close();
+    await first.close();
+  }
+});
+
+test('table utilities use predictable dialogs and retain hand and wallet information', async ({ browser, browserName }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await page.goto('http://127.0.0.1:4411/');
+    await onboard(page, 'Blair', 'Practice with bots');
+    await page.getByLabel('Opponents').selectOption('1');
+    await page.getByRole('button', { name: 'Start practice' }).click();
+    await expect(page.getByRole('main', { name: 'Poker table' })).toBeVisible();
+    await page.getByRole('button', { name: 'Table menu' }).click();
+    await page.getByRole('button', { name: 'Table settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Table settings' });
+    await settings.getByLabel('Mute game sounds').check();
+    if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') {
+      await page.screenshot({ path: `${process.env.POKER_SCREENSHOTS}/390-settings.png`, animations: 'disabled' });
+    }
+    await settings.getByRole('button', { name: 'Save settings' }).click();
+    await expect(settings).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('poker_muted'))).toBe('true');
+    await page.getByRole('button', { name: 'Table menu' }).click();
+    await page.getByRole('button', { name: 'Fold hand' }).click();
+    await page.getByRole('button', { name: 'Recap' }).click();
+    const recap = page.getByRole('dialog', { name: 'Hand recap' });
+    await expect(recap.getByRole('heading', { name: /won/ })).toBeVisible();
+    await recap.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Table menu' }).click();
+    await page.getByRole('button', { name: 'Hand history' }).click();
+    const history = page.getByRole('dialog', { name: 'Hand history' });
+    await expect(history.getByText('Hand 1', { exact: true })).toBeVisible();
+    await history.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Table menu' }).click();
+    await page.getByRole('button', { name: 'Add chips' }).click();
+    const rebuy = page.getByRole('dialog', { name: 'Add chips' });
+    await expect(rebuy.getByText('Practice uses a separate stack.')).toBeVisible();
+    await expect(rebuy.getByLabel('Chip amount')).toHaveValue('1000');
+  } finally {
+    await context.close();
+  }
+});

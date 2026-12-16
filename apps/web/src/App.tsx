@@ -118,7 +118,8 @@ export function App() {
     restoring: 'Restoring your session…',
     reconnecting: 'Reconnecting…',
     disconnected: 'Connection lost',
-    expired: 'Guest session expired',
+    inactive: 'Guest profile paused after inactivity',
+    expired: 'Guest session unavailable',
   };
   const voiceControls = {
     isVoiceActive: voice.isVoiceActive,
@@ -167,7 +168,7 @@ export function App() {
       autoInvite={Boolean(inviteCode && isTouchLayout() && !guestReady)}
       onQuickPlayBots={(count, difficulty, buyIn) => game.quickPlayBots(undefined, count, difficulty, buyIn)}
       onOpenCreate={() => setPanel('create')} onOpenJoin={() => setPanel('join')}
-      onReconnect={game.reconnect} onStartNewGuest={game.startNewGuest}
+      onReconnect={game.reconnect} onRecoverGuest={game.recoverGuest} onStartNewGuest={() => { setGuestReady(false); game.startNewGuest(); }}
       guestReady={guestReady} onGuestReady={enterGuest} inviteCode={roomState ? '' : inviteCode}
       activeTable={roomState ? {
         title: game.practice ? 'Practice table' : roomState.config.tableName || `Table ${roomState.code}`,

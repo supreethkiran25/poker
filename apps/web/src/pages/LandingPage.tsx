@@ -31,6 +31,7 @@ interface LandingProps {
   onOpenCreate: () => void;
   onOpenJoin: () => void;
   onReconnect: () => void;
+  onRecoverGuest: () => void;
   onStartNewGuest: () => void;
   guestReady: boolean;
   pending?: RoomRequest;
@@ -213,7 +214,8 @@ export function LandingPage(props: LandingProps) {
         <div><div className="club-mobile-brand"><Spade size={16} fill="currentColor"/> PokerCircle</div><h1>{destinations.find(item => item.id === section)?.label}</h1></div>
         <button className="club-user" onClick={() => navigate('/profile')} aria-label="Open profile"><Avatar avatar={avatar}/><span>{guestReady ? playerName : 'Guest'}</span></button>
       </header>
-      {connection === 'expired' && <div className="club-notice" role="status"><p>Your guest session expired.</p><button className="club-button" onClick={props.onStartNewGuest}>Start a new guest session</button></div>}
+      {connection === 'inactive' && <div className="club-notice" role="status"><p>Your guest profile, credits and history are saved.</p><button className="club-button club-primary" onClick={props.onRecoverGuest}>Restore guest profile</button></div>}
+      {connection === 'expired' && <div className="club-notice" role="status"><p>This browser no longer has a valid credential for your guest profile.</p><button className="club-button" onClick={props.onStartNewGuest}>Start a new guest session</button></div>}
       {connection === 'disconnected' && <div className="club-notice" role="status"><p>Connection unavailable.</p><button className="club-button" onClick={props.onReconnect}>Reconnect</button></div>}
       {props.inviteCode && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
       {(section === 'home' || section === 'tables') && <>

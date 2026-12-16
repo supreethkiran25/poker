@@ -19,14 +19,16 @@ import {
   type ReactionItem,
 } from '@poker/shared';
 import { balance, fundedRoom, fundSeat, reloadWallet, reverseRebuy, settleSeat, walletActivity } from '../db/wallet.js';
-import { getPlayerHands, getPlayerSessions, recordBetaFeedback } from '../db/database.js';
+import { getPlayerHands, getPlayerSessions, getSession, recordBetaFeedback, revokeGuestCredential, touchGuestSession } from '../db/database.js';
 import { roomManager, type Room } from '../rooms/room-manager.js';
-import { authenticateSession, type AuthenticatedPlayer } from '../auth/session.js';
+import { authenticateSession, guestIsInactive, GuestAuthError, type AuthenticatedPlayer } from '../auth/session.js';
 
 const handshakeSchema = z.object({
   sessionToken: z.string().min(1).max(128).nullish(),
   name: z.string().trim().min(1).max(25).nullish(),
   avatar: z.string().min(1).max(32).nullish(),
+  foreground: z.boolean().optional(),
+  recovery: z.uuidv4().optional(),
 });
 const roomCodeSchema = z.string().trim().min(3).max(10).toUpperCase();
 const voiceRoomSchema = z.object({ roomCode: roomCodeSchema });
@@ -61,6 +63,70 @@ export function registerSocketHandlers(io: Server): void {
       messageCount: 0,
     };
     let handshakeComplete = false;
+    let requiresAuthentication = false;
+    let lastActivity = 0;
+
+    function hasActiveSeat(playerId: string) {
+      const room = roomManager.findRoomByPlayerId(playerId);
+      return Boolean(room && (room.engine.isHandInProgress() || room.players.get(playerId)?.socketId));
+    }
+
+    function recordActivity() {
+      const now = Date.now();
+      if (!guest || now - lastActivity < 60_000) return;
+      try {
+        touchGuestSession(guest.sessionToken, now);
+        lastActivity = now;
+      } catch {
+        console.error(JSON.stringify({ event: 'guest.activity_write_failed' }));
+      }
+    }
+
+    socket.use(([event], next) => {
+      if (requiresAuthentication && !handshakeComplete && event !== 'auth:handshake') return;
+      if (handshakeComplete && guest && event !== 'auth:handshake' && guestIsInactive(lastActivity) && !hasActiveSeat(guest.playerId)) {
+        let saved: ReturnType<typeof getSession>;
+        try {
+          saved = getSession(guest.sessionToken);
+        } catch {
+          socket.emit('error:notification', { code: 'AUTH_UNAVAILABLE', message: 'Could not check your guest profile. Reconnect to try again.' });
+          return;
+        }
+        if (!saved || guestIsInactive(saved.last_active_at)) {
+          handshakeComplete = false;
+          socket.leave(`wallet:${guest.playerId}`);
+          if (sessionData.currentRoomCode) socket.leave(`room:${sessionData.currentRoomCode}`);
+          sessionData.currentRoomCode = undefined;
+          guest = undefined;
+          socket.emit('error:notification', { code: saved ? 'SESSION_INACTIVE' : 'SESSION_EXPIRED', message: 'Restore your guest profile to continue.' });
+          return;
+        }
+        lastActivity = Number(saved.last_active_at);
+      }
+      next();
+    });
+
+    socket.on('auth:activity', () => {
+      if (handshakeComplete && checkRateLimit()) recordActivity();
+    });
+
+    socket.on('auth:revoke', (reply: unknown) => {
+      if (!handshakeComplete || !guest || sessionData.currentRoomCode || typeof reply !== 'function') return;
+      try {
+        revokeGuestCredential(guest.sessionToken);
+      } catch {
+        reply({ ok: false });
+        return;
+      }
+      const sockets = io.sockets.adapter.rooms.get(`wallet:${guest.playerId}`);
+      for (const id of [...(sockets ?? [])]) {
+        if (id !== socket.id) io.sockets.sockets.get(id)?.disconnect(true);
+      }
+      socket.leave(`wallet:${guest.playerId}`);
+      handshakeComplete = false;
+      guest = undefined;
+      reply({ ok: true });
+    });
     const chatTimes: number[] = [];
     const reactionTimes: number[] = [];
     const signalTimes: number[] = [];
@@ -166,19 +232,26 @@ export function registerSocketHandlers(io: Server): void {
 
     socket.on('auth:handshake', (payload: unknown) => {
       if (!checkRateLimit() || handshakeComplete || sessionData.currentRoomCode) return;
+      requiresAuthentication = true;
       const result = handshakeSchema.safeParse(payload);
       if (!result.success) {
         socket.emit('error:notification', { code: 'AUTH_ERROR', message: 'Invalid guest profile.' });
         return;
       }
+      const { sessionToken, name, avatar, foreground, recovery } = result.data;
       try {
-        const { sessionToken, name, avatar } = result.data;
-        sessionData.player = authenticateSession(sessionToken ?? undefined, name ?? undefined, avatar ?? undefined);
-      } catch {
-        socket.emit('error:notification', { code: 'SESSION_EXPIRED', message: 'This guest session has expired.' });
+        sessionData.player = authenticateSession(sessionToken ?? undefined, name ?? undefined, avatar ?? undefined, { activeSeat: hasActiveSeat, foreground, recovery });
+      } catch (error) {
+        const code = error instanceof GuestAuthError ? error.code : 'AUTH_UNAVAILABLE';
+        socket.emit('error:notification', { code, message: error instanceof GuestAuthError ? error.message : 'Could not restore your guest profile. Try again.' });
         return;
       }
       handshakeComplete = true;
+      lastActivity = Number(getSession(sessionData.player.sessionToken)?.last_active_at ?? 0);
+      if (recovery) {
+        const peers = io.sockets.adapter.rooms.get(`wallet:${sessionData.player.playerId}`);
+        for (const id of [...(peers ?? [])]) io.sockets.sockets.get(id)?.disconnect(true);
+      }
       const room = roomManager.findRoomByPlayerId(sessionData.player.playerId);
       const playerId = sessionData.player.playerId;
       const funded = fundedRoom(playerId);
@@ -474,6 +547,7 @@ export function registerSocketHandlers(io: Server): void {
 
       const result = room.handlePlayerAction(sessionData.player.playerId, actionId, type, amount);
       if (!result.success) return fail('ILLEGAL_ACTION', result.error || 'Illegal action');
+      if (handshakeComplete) recordActivity();
       broadcastGameState(room);
       broadcastRoomState(room);
       respond(true);

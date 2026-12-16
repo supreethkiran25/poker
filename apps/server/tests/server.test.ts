@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ClientSocket, type Socket as ClientSocketType } from 'socket.io-client';
 import express from 'express';
 import { registerSocketHandlers } from '../src/websocket/socket-handler.js';
+import { randomUUID } from 'node:crypto';
+import { GUEST_IDLE_WINDOW } from '../src/auth/session.js';
 import type { GamePublicState, RoomPublicState } from '@poker/shared';
 
 describe('Server Multiplayer & WebSocket Integration', () => {
@@ -31,6 +33,36 @@ describe('Server Multiplayer & WebSocket Integration', () => {
   afterAll(async () => {
     io.close();
     server.close();
+  });
+
+  it('recovers an inactive guest through the authenticated socket without creating a new wallet', async () => {
+    const invite = (socket: ClientSocketType, payload: object, expectedEvent: string) =>
+      new Promise<any>(resolve => {
+        socket.once(expectedEvent, resolve);
+        socket.emit('auth:handshake', payload);
+      });
+    const connect = () => ClientSocket(`http://localhost:${port}`, { transports: ['websocket'], forceNew: true });
+    const initial = connect();
+    const restored = connect();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const guest = await invite(initial, { name: 'Avery', avatar: 'avatar-3' }, 'auth:success');
+      initial.close();
+      vi.setSystemTime(Date.now() + GUEST_IDLE_WINDOW);
+      const challenge = await invite(restored, { sessionToken: guest.sessionToken }, 'error:notification');
+      expect(challenge.code).toBe('SESSION_INACTIVE');
+      const wallet = new Promise<{ chips: number }>(resolve => restored.once('wallet:balance', resolve));
+      const replacement = randomUUID();
+      const recovered = await invite(restored, { sessionToken: guest.sessionToken, recovery: replacement }, 'auth:success');
+      expect(recovered).toMatchObject({ playerId: guest.playerId, name: 'Avery', avatar: 'avatar-3', sessionToken: replacement });
+      expect(await wallet).toEqual({ chips: 100000 });
+      expect(await restored.timeout(3000).emitWithAck('auth:revoke')).toEqual({ ok: true });
+      expect(await invite(restored, { sessionToken: replacement }, 'error:notification')).toMatchObject({ code: 'SESSION_EXPIRED' });
+    } finally {
+      initial.close();
+      restored.close();
+      vi.useRealTimers();
+    }
   });
 
   it('handles room creation, joining, hidden card privacy, and betting synchronization', async () => {

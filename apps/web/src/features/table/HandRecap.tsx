@@ -2,7 +2,7 @@ import { formatChips, type HandResult } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
 import { Sheet } from '../../components/ui/Sheet.js';
 
-export function MobileRecap({ result, localId, onClose }: {
+export function HandRecap({ result, localId, onClose }: {
   result: HandResult;
   localId: string;
   onClose: () => void;

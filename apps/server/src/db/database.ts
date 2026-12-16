@@ -73,6 +73,11 @@ function initDatabase(database: Storage): void {
       last_active_at BIGINT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS revoked_guest_credentials (
+      token_digest TEXT PRIMARY KEY,
+      revoked_at BIGINT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY,
       code TEXT UNIQUE NOT NULL,
@@ -155,16 +160,38 @@ export function saveSession(
 }
 
 export function getSession(sessionToken: string): PlayerSessionRecord | null {
+  if (sessionToken.startsWith('sha256:')) return null;
   const database = getDatabase();
   const stmt = database.prepare(`SELECT * FROM sessions WHERE session_token = ?`);
   const digest = tokenDigest(sessionToken);
+  if (database.prepare('SELECT 1 FROM revoked_guest_credentials WHERE token_digest = ?').get(digest)) return null;
   const existing = stmt.get(digest) as unknown as PlayerSessionRecord | undefined;
   if (existing) return existing;
-  if (sessionToken.startsWith('sha256:')) return null;
   const legacy = stmt.get(sessionToken) as unknown as PlayerSessionRecord | undefined;
   if (!legacy) return null;
   database.prepare('UPDATE sessions SET session_token = ? WHERE session_token = ?').run(digest, sessionToken);
   return { ...legacy, session_token: digest };
+}
+
+export function touchGuestSession(token: string, now = Date.now()): void {
+  getDatabase().prepare('UPDATE sessions SET last_active_at = ? WHERE session_token = ? AND last_active_at < ?')
+    .run(now, tokenDigest(token), now);
+}
+
+export function renewGuestSession(token: string, replacement: string, now = Date.now()): boolean {
+  const digest = tokenDigest(replacement);
+  const result = getDatabase().prepare(`
+    UPDATE sessions SET session_token = ?, last_active_at = ?
+    WHERE session_token = ?
+      AND NOT EXISTS (SELECT 1 FROM revoked_guest_credentials WHERE token_digest = ?)
+      AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_token IN (?, ?))
+  `).run(digest, now, tokenDigest(token), digest, digest, replacement);
+  return Number(result.changes) === 1;
+}
+
+export function revokeGuestCredential(token: string): void {
+  getDatabase().prepare('INSERT OR IGNORE INTO revoked_guest_credentials (token_digest, revoked_at) VALUES (?, ?)')
+    .run(tokenDigest(token), Date.now());
 }
 
 export function recordHandHistory(

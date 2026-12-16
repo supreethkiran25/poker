@@ -1,4 +1,4 @@
-import { MobileRecap } from '../features/table/MobileRecap.js';
+import { HandRecap } from '../features/table/HandRecap.js';
 import { isMobileLayout } from '../utils/mobileNavigation.js';
 import { useEffect, useState } from 'react';
 import type { GamePublicState, RoomPublicState, ActionType, RoomConfig, BotPersonality, BotDifficulty } from '@poker/shared';
@@ -11,7 +11,6 @@ import { GameSummaryModal } from './GameSummaryModal.js';
 import { HandHistoryModal } from './HandHistoryModal.js';
 import { RebuyModal } from './RebuyModal.js';
 import { RulesModal } from './RulesModal.js';
-import { ShowdownBanner } from './ShowdownBanner.js';
 import { TableAlertBanner } from './TableAlertBanner.js';
 import { TableSettingsModal } from './TableSettingsModal.js';
 import { Sheet } from './ui/Sheet.js';
@@ -141,18 +140,15 @@ export function PokerTable({
       <label htmlFor="table-invite">Table {roomState.code} invite link</label><input id="table-invite" value={roomInvite(roomState.code)} readOnly onFocus={event => event.target.select()}/>
       <button className="club-button" onClick={copyLink}>Copy invite link</button>{copyState && <p role="status">{copyState}</p>}
     </div></Sheet>}
-    {panel === 'recap' && complete && gameState.lastHandResult && (isMobileLayout() ?
-      <MobileRecap result={gameState.lastHandResult} localId={myPlayerId} onClose={close}/> : <ShowdownBanner result={gameState.lastHandResult}
-      players={gameState.players} myPlayerId={myPlayerId} isHost={Boolean(me?.isHost)} isReadyForNext={myReady}
-      readyPlayerCount={roomState.nextHandReadyPlayerIds?.length ?? 0} totalActivePlayerCount={gameState.players.filter(player => player.chips > 0).length}
-      onReadyForNext={() => onReadyForNextHand?.(!myReady)} onDealNext={onDealNextHand} onRebuy={() => setPanel('rebuy')} onClose={close}/>)}
-    {panel === 'rebuy' && <RebuyModal startingChips={roomState.config.startingChips} practice={practice} isOpen onClose={close}
+    {panel === 'recap' && complete && gameState.lastHandResult &&
+      <HandRecap result={gameState.lastHandResult} localId={myPlayerId} onClose={close}/>}
+    {panel === 'rebuy' && <RebuyModal practice={practice} onClose={close}
       onRebuy={amount => { close(); onRebuyChips?.(amount); }}/>}
     {panel === 'history' && <HandHistoryModal roomCode={roomState.code} onClose={close}/>}
     {panel === 'rules' && <RulesModal onClose={close}/>}
-    {panel === 'settings' && <TableSettingsModal roomCode={roomState.code} isHost={Boolean(me?.isHost)}
+    {panel === 'settings' && <TableSettingsModal config={roomState.config} isHost={Boolean(me?.isHost)}
       isVoiceActive={isVoiceActive} isMuted={isMuted} onToggleMute={onToggleMute} onUpdateConfig={onUpdateConfig}
-      onOpenHistory={() => setPanel('history')} onOpenRules={() => setPanel('rules')} onClose={close}/>}
+      onClose={close}/>}
     {(panel === 'ledger' || panel === 'leave') && <GameSummaryModal mode={panel === 'leave' ? 'LEAVING' : 'IN_GAME'}
       roomCode={roomState.code} myPlayerId={myPlayerId} ledger={roomState.ledger} ledgerSummary={roomState.ledgerSummary}
       practice={practice} pending={leaving} onClose={close} onConfirmLeave={onLeaveRoom}/>}

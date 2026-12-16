@@ -16,7 +16,7 @@ import { soundManager } from '../audio/sound-manager.js';
 import { configureWalletReload, receiveWalletBalance } from '../utils/accountWallet.js';
 
 export type RoomRequest = 'create' | 'join' | 'practice' | 'start' | 'leave';
-export type ConnectionState = 'connecting' | 'restoring' | 'connected' | 'reconnecting' | 'disconnected' | 'expired';
+export type ConnectionState = 'connecting' | 'restoring' | 'connected' | 'reconnecting' | 'disconnected' | 'inactive' | 'expired';
 export interface Activity {
   sessions: { room_id: string; room_code: string; practice: number; hands: number; last_hand: number }[];
   hands: { id: string; room_code: string; hand_number: number; total_pot: number; created_at: number; practice: number }[];
@@ -70,6 +70,7 @@ export function useSocket() {
     return true;
   }, [finishRequest]);
   const readyRef = useRef(false);
+  const foregroundLaunch = useRef(true);
   const resumeToken = useRef<string | undefined>(undefined);
   const [sessionToken, setSessionToken] = useState<string>(() => localStorage.getItem('poker_session_token') || '');
   const [playerName, setPlayerName] = useState<string>(() => localStorage.getItem('poker_player_name') || 'Player');
@@ -111,12 +112,15 @@ export function useSocket() {
       setConnection('connected');
       setIsConnected(true);
     }
+    let retriedRecovery = false;
     function authenticate() {
+      retriedRecovery = false;
       readyRef.current = false;
       setConnection('restoring');
-      socket.emit('auth:handshake', {
-        sessionToken: (resumeToken.current ?? localStorage.getItem('poker_session_token')) || null,
-      });
+      const pendingRecovery = localStorage.getItem('poker_guest_recovery_pending');
+      const presenting = pendingRecovery || (resumeToken.current ?? localStorage.getItem('poker_session_token'));
+      const foreground = foregroundLaunch.current && !document.hidden;
+      socket.emit('auth:handshake', { sessionToken: presenting || null, foreground });
       clearTimeout(authTimer);
       authTimer = setTimeout(() => {
         setConnection('disconnected');
@@ -136,6 +140,14 @@ export function useSocket() {
       localStorage.removeItem('poker_active_room_code');
     }
 
+    let lastInteraction = 0;
+    function markInteraction(event: Event) {
+      if (!event.isTrusted || document.hidden || !readyRef.current || Date.now() - lastInteraction < 60_000) return;
+      lastInteraction = Date.now();
+      socket.emit('auth:activity');
+    }
+    window.addEventListener('pointerdown', markInteraction, true);
+    window.addEventListener('keydown', markInteraction, true);
     socket.on('connect', authenticate);
     socket.on('connect_error', () => setConnection('reconnecting'));
     socket.on('disconnect', (reason) => {
@@ -160,9 +172,11 @@ export function useSocket() {
       setSessionToken(data.sessionToken);
       setPlayerName(data.name);
       setAvatar(data.avatar);
+      foregroundLaunch.current = false;
       resumeToken.current = data.sessionToken;
       localStorage.setItem('poker_player_id', data.playerId);
       localStorage.setItem('poker_session_token', data.sessionToken);
+      localStorage.removeItem('poker_guest_recovery_pending');
       localStorage.setItem('poker_player_name', data.name);
       localStorage.setItem('poker_avatar', data.avatar);
       if (!data.activeRoomCode) {
@@ -302,9 +316,22 @@ export function useSocket() {
 
     socket.on('error:notification', (err: { code: string; message: string }) => {
       finishRequest();
-      if (err.code === 'SESSION_EXPIRED') {
+      if (err.code === 'SESSION_EXPIRED' || err.code === 'SESSION_INACTIVE') {
         clearTimeout(authTimer);
-        setConnection('expired');
+        readyRef.current = false;
+        setIsConnected(false);
+        const recovery = localStorage.getItem('poker_guest_recovery_pending');
+        const previous = localStorage.getItem('poker_session_token');
+        if (recovery && previous && err.code === 'SESSION_EXPIRED' && !retriedRecovery) {
+          retriedRecovery = true;
+          socket.emit('auth:handshake', { sessionToken: previous, recovery });
+          return;
+        }
+        setConnection(err.code === 'SESSION_INACTIVE' ? 'inactive' : 'expired');
+      }
+      if (err.code === 'AUTH_UNAVAILABLE') {
+        clearTimeout(authTimer);
+        setConnection('disconnected');
       }
       report(err.message);
     });
@@ -312,6 +339,8 @@ export function useSocket() {
     return () => {
       clearTimeout(authTimer);
       clearTimeout(requestTimer.current);
+      window.removeEventListener('pointerdown', markInteraction, true);
+      window.removeEventListener('keydown', markInteraction, true);
       for (const timer of timers) clearTimeout(timer);
       configureWalletReload(undefined);
       socket.removeAllListeners();
@@ -329,10 +358,20 @@ export function useSocket() {
     socket.connect();
   }, []);
 
+  const recoverGuest = useCallback(() => {
+    const previous = localStorage.getItem('poker_session_token');
+    if (!previous) return;
+    const replacement = crypto.randomUUID();
+    localStorage.setItem('poker_guest_recovery_pending', replacement);
+    reconnect();
+  }, [reconnect]);
+
   const startNewGuest = useCallback(() => {
     resumeToken.current = '';
     localStorage.removeItem('poker_session_token');
     localStorage.removeItem('poker_player_id');
+    localStorage.removeItem('poker_guest_recovery_pending');
+    localStorage.removeItem('pokercircle_onboarded');
     const socket = socketRef.current;
     if (socket?.connected) socket.emit('auth:handshake', {});
     else reconnect();
@@ -573,6 +612,7 @@ export function useSocket() {
     roomRequest,
     reconnect,
     startNewGuest,
+    recoverGuest,
     loadActivity,
     submitFeedback,
     voiceAvailable,

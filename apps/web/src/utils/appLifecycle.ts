@@ -13,6 +13,7 @@ export function appLifecycle({ connection, online, room, minimized, guest, phase
   unavailable: boolean;
 }) {
   if (!online) return 'offline';
+  if (connection === 'inactive') return 'session-inactive';
   if (connection === 'expired') return 'session-expired';
   if (connection === 'connecting') return 'initializing';
   if (connection === 'restoring') return room ? 'restoring-game' : 'restoring-session';

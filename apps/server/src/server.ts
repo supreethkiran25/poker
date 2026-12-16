@@ -1,3 +1,4 @@
+import { guestIsInactive } from './auth/session.js';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import http from 'node:http';
 import path from 'node:path';
@@ -83,7 +84,11 @@ app.get('/api/rooms/:code/history', (req: Request, res: Response) => {
   const session = token ? getSession(token) : null;
   res.setHeader('Cache-Control', 'no-store');
   if (!session) return res.status(401).json({ error: 'Sign in as a guest to view hand history.' });
-  if (!room.players.has(session.player_id)) return res.status(403).json({ error: 'A seat is required to view hand history.' });
+  const seat = room.players.get(session.player_id);
+  if (!seat) return res.status(403).json({ error: 'A seat is required to view hand history.' });
+  if (guestIsInactive(session.last_active_at) && !seat.isConnected && !room.engine.isHandInProgress()) {
+    return res.status(401).json({ error: 'Restore your guest profile to view hand history.' });
+  }
   const history = getRecentHands(room.id, 20);
   return res.json({ history });
 });
