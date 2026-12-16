@@ -17,6 +17,9 @@ export const usesPostgres = Boolean(process.env.DATABASE_URL);
 
 export function getDatabase(): Storage {
   if (!db) {
+    if (CONFIG.NODE_ENV === 'production' && !usesPostgres) {
+      throw new Error('DATABASE_URL is required in production. Refusing to fall back to ephemeral SQLite.');
+    }
     const database = usesPostgres ? openPostgres(process.env.DATABASE_URL!) : openSqlite();
     initDatabase(database);
     db = database;

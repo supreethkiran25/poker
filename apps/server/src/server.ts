@@ -146,6 +146,8 @@ if (fs.existsSync(webDistPath)) {
   });
 }
 
+getDatabase().prepare('SELECT 1').get();
+
 server.listen(CONFIG.PORT, () => {
   console.log(`[Poker Server] Running on port ${CONFIG.PORT} in ${CONFIG.NODE_ENV} mode`);
 });
