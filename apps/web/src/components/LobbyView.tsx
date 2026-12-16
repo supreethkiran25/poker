@@ -40,6 +40,7 @@ export function LobbyView({
   const [panel, setPanel] = useState<'invite' | 'bots' | 'leave' | 'friends' | 'host'>();
   const [copied, setCopied] = useState('');
   const me = roomState.players.find(player => player.id === myPlayerId);
+  let vacancies = roomState.config.maxPlayers - roomState.players.length;
   const seats = Array.from({ length: 10 }, (_, index) => ({
     index, player: roomState.players.find(player => player.seatIndex === index),
   })).filter(seat => seat.player || vacancies-- > 0);
