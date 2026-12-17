@@ -127,7 +127,17 @@ function V2Seat({
       </div>
       {(action || winner || currentBet > 0) && (
         <div className="v2-action-pill" data-winner={Boolean(winner)}>
-          {winner ? `+${formatChips(winner.amount)}` : currentBet > 0 ? `${action ? `${action} · ` : ''}${formatChips(currentBet)}` : action}
+          {currentBet > 0 && !winner && <PhysicalChipStack amount={currentBet} size="sm" />}
+          {winner ? (
+            <>
+              <PhysicalChipStack amount={winner.amount} size="sm" />
+              <span>+{formatChips(winner.amount)}</span>
+            </>
+          ) : currentBet > 0 ? (
+            `${action ? `${action} · ` : ''}${formatChips(currentBet)}`
+          ) : (
+            action
+          )}
         </div>
       )}
     </El>

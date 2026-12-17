@@ -344,3 +344,25 @@
 [data-felt="charcoal"] .v2-table-img {
   filter: saturate(0.12) brightness(0.75) contrast(1.1) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.7));
 }
+
+/* ── Event-Driven Chip Transfer Animations ── */
+@keyframes v2ChipCommit {
+  from { opacity: 0; transform: translateY(8px) scale(0.85); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes v2ChipSettle {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.9); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.v2-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  animation: v2ChipCommit 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.v2-action-pill[data-winner="true"] {
+  animation: v2ChipSettle 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-action-pill, .v2-action-pill[data-winner="true"] { animation: none !important; }
+}
