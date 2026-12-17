@@ -196,8 +196,9 @@ export class Room {
       : BOT_PROFILES;
 
     const existingNames = new Set(Array.from(this.players.values()).map((p) => p.name));
-    const availableMatching = matchingProfiles.filter((p) => !existingNames.has(p.name));
-    const availableAny = BOT_PROFILES.filter((p) => !existingNames.has(p.name));
+    const existingAvatars = new Set(Array.from(this.players.values()).map((p) => p.avatar));
+    const availableMatching = matchingProfiles.filter((p) => !existingNames.has(p.name) && !existingAvatars.has(p.avatar));
+    const availableAny = BOT_PROFILES.filter((p) => !existingNames.has(p.name) && !existingAvatars.has(p.avatar));
     const pool =
       availableMatching.length > 0
         ? availableMatching

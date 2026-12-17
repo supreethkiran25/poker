@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { VolumeX, WifiOff } from 'lucide-react';
 import { formatChips, type Card, type GamePublicState, type PlayerPublicState } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
@@ -38,9 +38,8 @@ function SeatChips({ player, at, local = false, crowded = false }: {
   const points = chipPositions(at, local, crowded);
 
   return <div className="v2-seat-chips" data-chip-seat={player.id}>
-    <div className="v2-owned-stack" style={position(points.stack)} data-chip-balance aria-label={`${player.name} balance`}>
+    <div className="v2-owned-stack" style={position(points.stack)} data-chip-balance aria-label={`${player.name} chip stack`}>
       <PhysicalChipStack amount={player.chips} />
-      <span>{formatChips(player.chips)}</span>
     </div>
     <div className="v2-wager-stack" style={position(points.wager)} data-chip-wager>
       {player.currentBet > 0 && <><PhysicalChipStack amount={player.currentBet} />
@@ -79,6 +78,16 @@ function V2Seat({
     ? 'All-in'
     : player.lastAction?.type;
 
+  const reaction = winner
+    ? 'winner'
+    : isTurn
+    ? 'thinking'
+    : hasFolded
+    ? 'fold'
+    : isAllIn
+    ? 'all-in'
+    : player.lastAction?.type ?? 'idle';
+
   const El = onInspect ? 'button' : 'div';
   return (
     <El
@@ -90,6 +99,7 @@ function V2Seat({
       data-folded={hasFolded}
       data-disconnected={!isConnected}
       data-local={Boolean(local)}
+      data-reaction={reaction}
     >
       <div className="v2-seat-avatar-wrap">
         <span className="v2-chair" aria-hidden="true" />
@@ -99,6 +109,7 @@ function V2Seat({
       </div>
       <div className="v2-nameplate">
         <span className="v2-player-name">{local ? 'You' : player.name}</span>
+        <span className="v2-player-chips">{formatChips(player.chips)}</span>
       </div>
       <div className="v2-seat-status">
         {seatIndex === game.dealerSeat && <abbr title="Dealer">D</abbr>}
@@ -135,6 +146,15 @@ export function GameArenaV2({
     [game.players, me?.seatIndex, myPlayerId]
   );
 
+  useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.dataset.backgrounded = document.hidden ? 'true' : 'false';
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => document.removeEventListener('visibilitychange', syncVisibility);
+  }, []);
+
   const initialHand = useRef(game.handNumber);
   const initialBoardCount = useRef(game.communityCards.length);
   const prevBoardCount = initialHand.current === game.handNumber ? initialBoardCount.current : 0;
@@ -156,14 +176,21 @@ export function GameArenaV2({
   const myWinningCards = winners.find((w) => w.playerId === myPlayerId)?.winningCards ?? [];
   const foldedVisible = typeof localStorage === 'undefined' || localStorage.getItem('poker_show_folded_cards') !== 'false';
 
+  const totalPlayers = game.players.length;
+  const density = totalPlayers <= 4 ? 'comfortable' : totalPlayers <= 6 ? 'compact' : 'high-density';
+  const debugGeometry = import.meta.env.DEV && typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('debugGeometry') === '1' ||
+    localStorage.getItem('poker_debug_geometry') === 'true'
+  );
+
   return (
     <main className="v2-lounge" aria-label="Poker table" data-renderer="GameArenaV2">
-      <div className="v2-stage" data-mobile={Boolean(mobile)} data-crowded={ordered.length > 4}>
+      <div className="v2-stage" data-mobile={Boolean(mobile)} data-crowded={ordered.length > 4} data-density={density} data-debug-geometry={debugGeometry}>
         <ChipFlights room={roomCode} onCollectingChange={setCollecting} />
-        {/* Perspective 2.5D Poker Table Asset (transparent SVG, zero dark matte) */}
+        {/* Perspective 2.5D Poker Table */}
         <div className="v2-table-perspective" aria-hidden="true">
           <img
-            src={mobile ? '/game-assets/table-mobile.svg' : '/game-assets/table-desktop.svg'}
+            src={mobile ? '/game-assets/table-mobile-2d5.webp' : '/game-assets/table-desktop-2d5.webp'}
             alt=""
             className="v2-table-img"
           />
@@ -221,7 +248,7 @@ export function GameArenaV2({
                 : `${formatChips(game.pot)} pot`}
             </strong>
           </div>
-          {!complete && game.sidePots.slice(1).length > 0 && (
+          {!complete && game.players.some((p) => p.isAllIn) && game.sidePots.slice(1).length > 0 && (
             <div className="v2-side-pots" aria-label="Side pots">
               {game.sidePots.slice(1).map((pot, index) => (
                 <span key={index}><PhysicalChipStack amount={pot.amount} /> Side {index + 1} · {formatChips(pot.amount)}</span>

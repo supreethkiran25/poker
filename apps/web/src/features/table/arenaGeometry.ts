@@ -1,45 +1,80 @@
 export type ArenaPoint = readonly [number, number];
 
 const top: ArenaPoint = [50, 13];
-const topLeft: ArenaPoint = [23, 16];
-const topRight: ArenaPoint = [77, 16];
-const upperLeft: ArenaPoint = [12, 31];
-const upperRight: ArenaPoint = [88, 31];
-const middleLeft: ArenaPoint = [10, 49];
-const middleRight: ArenaPoint = [90, 49];
-const lowerLeft: ArenaPoint = [13, 64];
-const lowerRight: ArenaPoint = [87, 64];
-const bottomLeft: ArenaPoint = [16, 74];
-const bottomRight: ArenaPoint = [84, 74];
+const topLeft: ArenaPoint = [24, 16];
+const topRight: ArenaPoint = [76, 16];
+const upperLeft: ArenaPoint = [14, 28];
+const upperRight: ArenaPoint = [86, 28];
+const middleLeft: ArenaPoint = [11, 48];
+const middleRight: ArenaPoint = [89, 48];
+const lowerLeft: ArenaPoint = [14, 65];
+const lowerRight: ArenaPoint = [86, 65];
+const bottomLeft: ArenaPoint = [18, 73];
+const bottomRight: ArenaPoint = [82, 73];
 
 const portraitSeats: ArenaPoint[][] = [
   [],
   [top],
   [topLeft, topRight],
-  [topLeft, top, topRight].map(([x, y]) => [50 + (x - 50) * 1.34, y]),
-  [middleLeft, topLeft, topRight, middleRight],
-  [middleLeft, [17, 16], top, [83, 16], middleRight],
-  [lowerLeft, upperLeft, topLeft, topRight, upperRight, lowerRight],
-  [lowerLeft, upperLeft, [17, 13], top, [83, 13], upperRight, lowerRight],
-  [bottomLeft, middleLeft, upperLeft, topLeft, topRight, upperRight, middleRight, bottomRight],
-  [bottomLeft, middleLeft, upperLeft, [16, 12], top, [84, 12], upperRight, middleRight, bottomRight],
+  [middleLeft, top, middleRight],
+  [lowerLeft, upperLeft, upperRight, lowerRight],
+  [lowerLeft, upperLeft, top, upperRight, lowerRight],
+  [lowerLeft, middleLeft, upperLeft, upperRight, middleRight, lowerRight],
+  [bottomLeft, middleLeft, upperLeft, top, upperRight, middleRight, bottomRight],
+  [bottomLeft, lowerLeft, upperLeft, topLeft, topRight, upperRight, lowerRight, bottomRight],
+  [[16, 69], [11, 52], [11, 35], [16, 18], [50, 11], [84, 18], [89, 35], [89, 52], [84, 69]],
+];
+
+const desktopSeats: ArenaPoint[][] = [
+  [],
+  [top],
+  [topLeft, topRight],
+  [middleLeft, top, middleRight],
+  [lowerLeft, topLeft, topRight, lowerRight],
+  [lowerLeft, upperLeft, top, upperRight, lowerRight],
+  [lowerLeft, middleLeft, upperLeft, upperRight, middleRight, lowerRight],
+  [bottomLeft, middleLeft, upperLeft, top, upperRight, middleRight, bottomRight],
+  [bottomLeft, lowerLeft, upperLeft, topLeft, topRight, upperRight, lowerRight, bottomRight],
+  [[9, 70], [7, 45], [11, 20], [31, 10], [50, 8], [69, 10], [89, 20], [93, 45], [91, 70]],
 ];
 
 export function opponentSeats(count: number, portrait: boolean): ArenaPoint[] {
-  if (portrait) return portraitSeats[count] ?? [];
+  const table = portrait ? portraitSeats : desktopSeats;
+  if (table[count]) return table[count];
   return Array.from({ length: count }, (_, index) => {
-    const angle = count === 1 ? 0 : (index / (count - 1) - .5) * Math.min(2.7, .48 * count);
-    return [50 + 43 * Math.sin(angle), 51 - 37 * Math.cos(angle)];
+    const angle = count === 1 ? 0 : (index / (count - 1) - 0.5) * Math.min(2.7, 0.48 * count);
+    return [50 + 41 * Math.sin(angle), 50 - 36 * Math.cos(angle)];
   });
 }
 
-export const localSeat: ArenaPoint = [50, 89];
-export const dealerDeck: ArenaPoint = [59, 31];
+export const localSeat: ArenaPoint = [50, 88];
+export const dealerDeck: ArenaPoint = [41, 31];
 
 export function chipPositions([x, y]: ArenaPoint, local: boolean, crowded = false) {
-  if (local) return { stack: [crowded ? 59 : 67, 78] as const, wager: [57, 70] as const };
-  const side = Math.sign(50 - x);
-  const stack = [x + side * (y < 23 ? 7 : 12), y + (y < 23 ? 13 : 5)] as const;
-  const wager = [stack[0] + side * 6, stack[1] + (y < 23 ? 6 : -3)] as const;
+  if (local) {
+    return {
+      stack: [crowded ? 60 : 66, 79] as const,
+      wager: [50, 68] as const,
+    };
+  }
+  const dx = 50 - x;
+  const dy = 50 - y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = dx / len;
+  const ny = dy / len;
+
+  // Player stack sits beside the character near their table edge
+  const side = Math.sign(dx) || 1;
+  const stack: ArenaPoint = [
+    Math.max(14, Math.min(86, x + side * (Math.abs(dx) < 12 ? 10 : 8))),
+    Math.max(18, Math.min(76, y + (y < 24 ? 10 : 4))),
+  ];
+
+  // Committed bet sits inward from the seat, entirely within the felt
+  const wager: ArenaPoint = [
+    Math.max(22, Math.min(78, x + nx * 16)),
+    Math.max(27, Math.min(68, y + ny * 15)),
+  ];
+
   return { stack, wager };
 }

@@ -3,6 +3,7 @@ import { GameLobby } from '../components/GameLobby.js';
 import { InboxSheet, useInbox } from '../components/InboxSheet.js';
 import { PokerTutorial } from '../components/PokerTutorial.js';
 import { SoundSettings } from '../components/SoundSettings.js';
+import { CHARACTER_REGISTRY } from '../features/table/characterRegistry.js';
 import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.js';
 import { HandReplaySheet } from '../components/HandReplaySheet.js';
 import { SpectatorSheet } from '../components/SpectatorSheet.js';
@@ -67,9 +68,18 @@ interface LandingProps {
   onGuestReady: () => void;
 }
 
-function Avatar({ avatar }: { avatar: string }) {
-  const index = /^avatar-([1-6])$/.test(avatar) ? Number(avatar.at(-1)) - 1 : 0;
-  return <span className="club-avatar" data-avatar={index} aria-hidden="true">{avatarSymbols[index]}</span>;
+function Avatar({ avatar, size = 'sm' }: { avatar: string; size?: 'sm' | 'lg' }) {
+  const explicit = avatar.match(/^char-(\d+)$/)?.[1];
+  const idx = explicit ? (Number(explicit) - 1) % CHARACTER_REGISTRY.length : 0;
+  const char = CHARACTER_REGISTRY[idx];
+  return (
+    <img
+      src={char.portrait}
+      alt={char.name}
+      className={`club-avatar club-avatar-${size}`}
+      draggable={false}
+    />
+  );
 }
 
 function GuestForm({ name, avatar, isNew, enabled, update, done }: {
@@ -90,17 +100,33 @@ function GuestForm({ name, avatar, isNew, enabled, update, done }: {
     else setMessage('Could not save your profile. Check your connection and try again.');
   }
 
+  const selectedChar = CHARACTER_REGISTRY.find(c => c.id === selectedAvatar) ?? CHARACTER_REGISTRY[0];
   return <form className="club-form" onSubmit={save}>
     <label htmlFor="guest-name">Display name</label>
     <input id="guest-name" value={displayName} onChange={event => setName(event.target.value)} maxLength={25} required autoComplete="nickname" />
-    <fieldset><legend>Avatar</legend><div className="club-avatars">
-      {avatarSymbols.map((symbol, index) => {
-        const value = `avatar-${index + 1}`;
-        return <button key={symbol} type="button" aria-label={['Spade','Heart','Club','Diamond','Star','Circle'][index]} aria-pressed={selectedAvatar === value} onClick={() => setAvatar(value)}><Avatar avatar={value}/></button>;
-      })}
+    <div className="club-char-preview">
+      <img src={selectedChar.portrait} alt={displayName.trim() || 'Selected avatar'} className="club-char-preview-img" />
+      <div>
+        <strong>{displayName.trim() || 'Guest'}</strong>
+        <span>Selected avatar</span>
+      </div>
+    </div>
+    <fieldset><legend>Choose your avatar (24)</legend><div className="club-avatars club-avatars-24">
+      {CHARACTER_REGISTRY.map((char, idx) => (
+        <button
+          key={char.id}
+          type="button"
+          className="club-char-tile"
+          aria-label={`Avatar ${idx + 1}`}
+          aria-pressed={selectedAvatar === char.id}
+          onClick={() => setAvatar(char.id)}
+        >
+          <img src={char.portrait} alt={`Avatar ${idx + 1}`} draggable={false} />
+        </button>
+      ))}
     </div></fieldset>
     {isNew && <label className="club-toggle"><input type="checkbox" required /> I understand that chips are free virtual credits with no cash value.</label>}
-    <button className="club-button club-primary" disabled={!enabled || saving}>{saving ? 'Saving…' : isNew ? 'Continue' : 'Save profile'}</button>
+    <button className="club-button club-primary" disabled={!enabled || saving}>{saving ? 'Saving…' : isNew ? 'Continue' : 'Save & apply'}</button>
     {message && <p role="status">{message}</p>}
   </form>;
 }
@@ -303,7 +329,7 @@ export function LandingPage(props: LandingProps) {
         <p>Spectator invitation to table {watch[1]}</p>
         <button className="club-button" onClick={() => start(() => setPanel('spectate'))}>Watch table</button>
       </div>}
-      {props.inviteCode && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
+      {props.inviteCode && props.activeTable && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
       {(section === 'home' || section === 'tables') && <>
         {section === 'home' && connected && coins === 0 && <div className="club-balance"><button className="club-button" onClick={reload100kCoins}>Claim free refill</button></div>}
         {props.activeTable ? <section className="club-hero" aria-labelledby="resume-title"><div className="club-hero-body">
@@ -316,6 +342,10 @@ export function LandingPage(props: LandingProps) {
             onPractice={() => start(() => setPanel('practice'))}
             onTournaments={() => start(() => setPanel('tournaments'))}
             onClubs={() => start(() => setPanel('clubs'))}
+            playerName={guestReady ? playerName : 'Guest'}
+            avatar={avatar}
+            coins={connected ? coins : 0}
+            onOpenProfile={() => navigate('/profile')}
           />
         ) : <><section className="club-hero" aria-labelledby="private-title">
           <div className="club-hero-body"><h2 id="private-title">Private tables</h2><p>Set the blinds, invite your friends and play Texas Hold’em.</p><button className="club-button club-primary" onClick={() => start(props.onOpenCreate)}><Plus size={20}/> Create table</button></div>

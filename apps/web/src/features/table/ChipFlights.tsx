@@ -72,11 +72,15 @@ export function ChipFlights({ room, onCollectingChange }: {
           soundManager.playChipSlide(false);
           flight.started = true;
         }
-        const ease = progress * progress * (3 - 2 * progress);
+        const ease = 1 - Math.pow(1 - progress, 3);
         const x = (flight.from.x + (flight.to.x - flight.from.x) * ease) * area.width;
         const y = (flight.from.y + (flight.to.y - flight.from.y) * ease) * area.height;
-        const chipWidth = 28;
+        const chipWidth = 30;
         const chipHeight = chipWidth * 200 / 256;
+        context.save();
+        context.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        context.shadowBlur = 6;
+        context.shadowOffsetY = 3;
         for (const chip of flight.artwork) {
           const sprite = sprites.get(chip.src);
           if (sprite?.complete && sprite.naturalWidth) {
@@ -84,6 +88,7 @@ export function ChipFlights({ room, onCollectingChange }: {
               y + (chip.y - .5) * chipHeight, chipWidth, chipHeight);
           }
         }
+        context.restore();
         return true;
       });
       if (collecting && !flights.some(flight => flight.kind === 'collect')) setCollecting(false);
