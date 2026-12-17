@@ -114,7 +114,9 @@ function V2Seat({
       data-local={Boolean(local)}
     >
       <div className="v2-seat-avatar-wrap">
+        <span className="v2-chair" aria-hidden="true" />
         <PortraitAvatar player={player} talking={talking} />
+        {player.isBot && <span className="v2-bot-badge" title="Bot">BOT</span>}
         {seatIndex === game.dealerSeat && <span className="v2-dealer-btn" title="Dealer">D</span>}
         {blind && <span className="v2-blind-badge">{blind}</span>}
         {!isConnected && <span className="v2-status-icon"><WifiOff size={11} /></span>}
