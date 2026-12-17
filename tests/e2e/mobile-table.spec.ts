@@ -149,6 +149,11 @@ for (const count of counts) {
       expect(phases).toEqual(['PREFLOP','FLOP','TURN','RIVER','HAND_COMPLETE']);
       await expect(page.getByText('Hand 1 complete', {exact:true})).toBeVisible();
       await expect(arena.locator('.v2-community [role="img"]')).toHaveCount(5);
+      const boardCard = arena.locator('.v2-community .play-card').first();
+      const holeCard = arena.locator('.v2-local-cards .play-card').first();
+      await expect.poll(async () => (await boardCard.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(39);
+      await expect.poll(async () => (await holeCard.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(53);
+
       if (count === 10 && process.env.POKER_SCREENSHOTS) await page.screenshot({path:`${process.env.POKER_SCREENSHOTS}/10-players-showdown.png`, animations:'disabled'});
       const settled = current!.players.reduce((sum, player) => sum + player.chips, 0);
       expect(settled).toBe(100000 * count - (count === 10 ? 160000 : 0));
