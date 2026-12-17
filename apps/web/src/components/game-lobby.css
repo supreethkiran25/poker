@@ -66,16 +66,30 @@
 
 .gl-tile {
   display: grid;
-  justify-items: start;
-  gap: 6px;
-  padding: 14px;
+  justify-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
   border-radius: 14px;
   background: #151e1a;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #eef2ee;
   text-align: left;
   cursor: pointer;
   transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.gl-tile-art {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.gl-tile-body {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
 }
 
 .gl-tile:hover {

@@ -1,4 +1,4 @@
-import { KeyRound, Plus, Shield, Spade, Trophy } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import './game-lobby.css';
 
 export function GameLobby({
@@ -15,10 +15,10 @@ export function GameLobby({
   onClubs: () => void;
 }) {
   const modes = [
-    { id: 'join', label: 'Join Table', sub: 'Enter room code', icon: KeyRound, onClick: onJoinTable },
-    { id: 'practice', label: 'Practice', sub: 'Play vs bots', icon: Spade, onClick: onPractice },
-    { id: 'tournaments', label: 'Tournaments', sub: 'Club brackets', icon: Trophy, onClick: onTournaments },
-    { id: 'clubs', label: 'Private Clubs', sub: 'Saved groups', icon: Shield, onClick: onClubs },
+    { id: 'join', label: 'Join Table', sub: 'Enter room code', img: '/game-assets/modes/join.jpg', onClick: onJoinTable },
+    { id: 'practice', label: 'Practice', sub: 'Play vs bots', img: '/game-assets/modes/practice.jpg', onClick: onPractice },
+    { id: 'tournaments', label: 'Tournaments', sub: 'Club brackets', img: '/game-assets/modes/tournaments.jpg', onClick: onTournaments },
+    { id: 'clubs', label: 'Private Clubs', sub: 'Saved groups', img: '/game-assets/modes/clubs.jpg', onClick: onClubs },
   ];
 
   return (
@@ -39,11 +39,11 @@ export function GameLobby({
       <section className="gl-modes" aria-label="Game modes">
         {modes.map((m) => (
           <button key={m.id} type="button" className="gl-tile" onClick={m.onClick} data-mode={m.id}>
-            <span className="gl-tile-icon" aria-hidden="true">
-              <m.icon size={20} />
-            </span>
-            <strong className="gl-tile-label">{m.label}</strong>
-            <span className="gl-tile-sub">{m.sub}</span>
+            <img src={m.img} alt="" className="gl-tile-art" aria-hidden="true" />
+            <div className="gl-tile-body">
+              <strong className="gl-tile-label">{m.label}</strong>
+              <span className="gl-tile-sub">{m.sub}</span>
+            </div>
           </button>
         ))}
       </section>
