@@ -3,6 +3,7 @@ import { VolumeX, WifiOff } from 'lucide-react';
 import { formatChips, type Card, type GamePublicState, type PlayerPublicState } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
 import { TurnCountdown } from './TurnCountdown.js';
+import { ChipFlights } from './ChipFlights.js';
 import './game-arena-v2.css';
 
 const streetNames: Record<GamePublicState['phase'], string> = {
@@ -107,6 +108,7 @@ function V2Seat({
       type={onInspect ? 'button' : undefined}
       onClick={onInspect}
       className="v2-seat"
+      data-chip-seat={player.id}
       data-turn={isTurn}
       data-winner={Boolean(winner)}
       data-folded={hasFolded}
@@ -148,6 +150,7 @@ function V2Seat({
 
 export function GameArenaV2({
   game,
+  roomCode,
   myPlayerId,
   speakingPeers,
   mutedPeers = {},
@@ -155,6 +158,7 @@ export function GameArenaV2({
   onInspect,
 }: {
   game: GamePublicState;
+  roomCode: string;
   myPlayerId: string;
   speakingPeers: Record<string, boolean>;
   mutedPeers?: Record<string, boolean>;
@@ -194,6 +198,7 @@ export function GameArenaV2({
         </div>
       )}
       <div className="v2-stage" data-mobile={Boolean(mobile)}>
+        <ChipFlights room={roomCode} />
         {/* Perspective 2.5D Poker Table Asset (transparent SVG, zero dark matte) */}
         <div className="v2-table-perspective" aria-hidden="true">
           <img
@@ -241,7 +246,7 @@ export function GameArenaV2({
 
         {/* Center Board & Pot */}
         <div className="v2-board">
-          <div className="v2-pot-badge">
+          <div className="v2-pot-badge" data-chip-pot>
             <PhysicalChipStack amount={game.pot} size="md" />
             <span>{streetNames[game.phase]}</span>
             <strong>

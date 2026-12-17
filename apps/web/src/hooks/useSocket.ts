@@ -1,3 +1,4 @@
+import { presentChips } from '../features/table/chipPresentation.js';
 import type { Appearance } from '../components/AppearanceSheet.js';
 import { createDraftKeys, joinDraftKeys } from './useMobileDraft.js';
 import { useEffect, useState, useRef, useCallback } from 'react';
@@ -280,6 +281,7 @@ export function useSocket() {
       if (requestRef.current === 'start' && state.phase !== 'WAITING_FOR_PLAYERS') finishRequest();
       const prevState = prevGameStateRef.current;
       prevGameStateRef.current = state;
+      if (prevState) presentChips(roomStateRef.current.code, prevState, state);
       setGameState(state);
 
       const myId = localStorage.getItem('poker_player_id');
