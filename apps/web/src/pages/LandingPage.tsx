@@ -1,6 +1,9 @@
+import { Bell, Users } from 'lucide-react';
+import { GameLobby } from '../components/GameLobby.js';
 import { InboxSheet, useInbox } from '../components/InboxSheet.js';
 import { PokerTutorial } from '../components/PokerTutorial.js';
 import { SoundSettings } from '../components/SoundSettings.js';
+import { CHARACTER_REGISTRY } from '../features/table/characterRegistry.js';
 import { AppearanceSheet, type Appearance } from '../components/AppearanceSheet.js';
 import { HandReplaySheet } from '../components/HandReplaySheet.js';
 import { SpectatorSheet } from '../components/SpectatorSheet.js';
@@ -65,9 +68,18 @@ interface LandingProps {
   onGuestReady: () => void;
 }
 
-function Avatar({ avatar }: { avatar: string }) {
-  const index = /^avatar-([1-6])$/.test(avatar) ? Number(avatar.at(-1)) - 1 : 0;
-  return <span className="club-avatar" data-avatar={index} aria-hidden="true">{avatarSymbols[index]}</span>;
+function Avatar({ avatar, size = 'sm' }: { avatar: string; size?: 'sm' | 'lg' }) {
+  const explicit = avatar.match(/^char-(\d+)$/)?.[1];
+  const idx = explicit ? (Number(explicit) - 1) % CHARACTER_REGISTRY.length : 0;
+  const char = CHARACTER_REGISTRY[idx];
+  return (
+    <img
+      src={char.portrait}
+      alt={char.name}
+      className={`club-avatar club-avatar-${size}`}
+      draggable={false}
+    />
+  );
 }
 
 function GuestForm({ name, avatar, isNew, enabled, update, done }: {
@@ -88,17 +100,33 @@ function GuestForm({ name, avatar, isNew, enabled, update, done }: {
     else setMessage('Could not save your profile. Check your connection and try again.');
   }
 
+  const selectedChar = CHARACTER_REGISTRY.find(c => c.id === selectedAvatar) ?? CHARACTER_REGISTRY[0];
   return <form className="club-form" onSubmit={save}>
     <label htmlFor="guest-name">Display name</label>
     <input id="guest-name" value={displayName} onChange={event => setName(event.target.value)} maxLength={25} required autoComplete="nickname" />
-    <fieldset><legend>Avatar</legend><div className="club-avatars">
-      {avatarSymbols.map((symbol, index) => {
-        const value = `avatar-${index + 1}`;
-        return <button key={symbol} type="button" aria-label={['Spade','Heart','Club','Diamond','Star','Circle'][index]} aria-pressed={selectedAvatar === value} onClick={() => setAvatar(value)}><Avatar avatar={value}/></button>;
-      })}
+    <div className="club-char-preview">
+      <img src={selectedChar.portrait} alt={displayName.trim() || 'Selected avatar'} className="club-char-preview-img" />
+      <div>
+        <strong>{displayName.trim() || 'Guest'}</strong>
+        <span>Selected avatar</span>
+      </div>
+    </div>
+    <fieldset><legend>Choose your avatar (24)</legend><div className="club-avatars club-avatars-24">
+      {CHARACTER_REGISTRY.map((char, idx) => (
+        <button
+          key={char.id}
+          type="button"
+          className="club-char-tile"
+          aria-label={`Avatar ${idx + 1}`}
+          aria-pressed={selectedAvatar === char.id}
+          onClick={() => setAvatar(char.id)}
+        >
+          <img src={char.portrait} alt={`Avatar ${idx + 1}`} draggable={false} />
+        </button>
+      ))}
     </div></fieldset>
     {isNew && <label className="club-toggle"><input type="checkbox" required /> I understand that chips are free virtual credits with no cash value.</label>}
-    <button className="club-button club-primary" disabled={!enabled || saving}>{saving ? 'Saving…' : isNew ? 'Continue' : 'Save profile'}</button>
+    <button className="club-button club-primary" disabled={!enabled || saving}>{saving ? 'Saving…' : isNew ? 'Continue' : 'Save & apply'}</button>
     {message && <p role="status">{message}</p>}
   </form>;
 }
@@ -281,8 +309,18 @@ export function LandingPage(props: LandingProps) {
     </aside>
     <main className="club-main">
       <header className="club-top">
-        <div><div className="club-mobile-brand"><Spade size={16} fill="currentColor"/> PokerCircle</div><h1>{destinations.find(item => item.id === section)?.label}</h1></div>
-        <button className="club-user" onClick={() => navigate('/profile')} aria-label="Open profile"><Avatar avatar={avatar}/><span>{guestReady ? playerName : 'Guest'}</span></button>
+        <div className="club-top-left">
+          <div className="club-brand"><Spade size={18} fill="currentColor"/> PokerCircle</div>
+          <nav className="club-top-nav" aria-label="Primary">
+            {destinations.map(item => <button key={item.id} className="club-top-tab" aria-current={section === item.id ? 'page' : undefined} onClick={() => navigate(item.path)}><item.icon size={15}/> {item.label}</button>)}
+          </nav>
+        </div>
+        <div className="club-top-right">
+          {props.friendsSocket && <button className="club-hud-pill" onClick={() => start(() => setPanel('friends'))} aria-label="Open friends"><Users size={15}/><span>Friends</span></button>}
+          {props.inboxSocket && <button className="club-hud-pill" onClick={() => start(() => { void inbox.update(); setPanel('inbox'); })} aria-label="Notifications"><Bell size={15}/>{inbox.unread > 0 && <span className="club-hud-badge">{inbox.unread}</span>}</button>}
+          <div className="club-hud-chips" title="Virtual credits"><Coins size={15}/><strong>{connected ? coins.toLocaleString('en-IN') : '—'}</strong></div>
+          <button className="club-user" onClick={() => navigate('/profile')} aria-label="Open profile"><Avatar avatar={avatar}/><span>{guestReady ? playerName : 'Guest'}</span></button>
+        </div>
       </header>
       {connection === 'inactive' && <div className="club-notice" role="status"><p>Your guest profile, credits and history are saved.</p><button className="club-button club-primary" onClick={props.onRecoverGuest}>Restore guest profile</button></div>}
       {connection === 'expired' && <div className="club-notice" role="status"><p>This browser no longer has a valid credential for your guest profile.</p><button className="club-button" onClick={props.onStartNewGuest}>Start a new guest session</button></div>}
@@ -291,13 +329,25 @@ export function LandingPage(props: LandingProps) {
         <p>Spectator invitation to table {watch[1]}</p>
         <button className="club-button" onClick={() => start(() => setPanel('spectate'))}>Watch table</button>
       </div>}
-      {props.inviteCode && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
+      {props.inviteCode && props.activeTable && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
       {(section === 'home' || section === 'tables') && <>
-        {section === 'home' && <div className="club-balance"><span><Coins size={17}/> Virtual credits</span><strong>{connected ? coins.toLocaleString('en-IN') : '—'}</strong>{connected && coins === 0 && <button className="club-button" onClick={reload100kCoins}>Claim free refill</button>}</div>}
+        {section === 'home' && connected && coins === 0 && <div className="club-balance"><button className="club-button" onClick={reload100kCoins}>Claim free refill</button></div>}
         {props.activeTable ? <section className="club-hero" aria-labelledby="resume-title"><div className="club-hero-body">
           <h2 id="resume-title">{props.activeTable.title}</h2><p>Your seat is still open.</p>
           <button className="club-button club-primary" onClick={props.activeTable.resume}><ArrowRight size={18}/> Resume table</button>
-        </div></section> : <><section className="club-hero" aria-labelledby="private-title">
+        </div></section> : section === 'home' ? (
+          <GameLobby
+            onPlayWithFriends={() => start(props.onOpenCreate)}
+            onJoinTable={() => start(props.onOpenJoin)}
+            onPractice={() => start(() => setPanel('practice'))}
+            onTournaments={() => start(() => setPanel('tournaments'))}
+            onClubs={() => start(() => setPanel('clubs'))}
+            playerName={guestReady ? playerName : 'Guest'}
+            avatar={avatar}
+            coins={connected ? coins : 0}
+            onOpenProfile={() => navigate('/profile')}
+          />
+        ) : <><section className="club-hero" aria-labelledby="private-title">
           <div className="club-hero-body"><h2 id="private-title">Private tables</h2><p>Set the blinds, invite your friends and play Texas Hold’em.</p><button className="club-button club-primary" onClick={() => start(props.onOpenCreate)}><Plus size={20}/> Create table</button></div>
           <div className="club-hero-art" aria-hidden="true"><div className="club-hero-oval"/><div className="club-hero-card club-card-heart"><b>K</b><span>♥</span></div><div className="club-hero-card club-card-spade"><b>A</b><span>♠</span></div></div>
         </section>
@@ -312,17 +362,6 @@ export function LandingPage(props: LandingProps) {
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
-      {section === 'home' && props.friendsSocket && <section className="club-profile">
-        <button className="club-button" onClick={() => start(() => setPanel('friends'))}>Open friends</button>
-      </section>}
-      {section === 'home' && props.inboxSocket && <section className="club-profile">
-        <button className="club-button" onClick={() => start(() => { void inbox.update(); setPanel('inbox'); })}>
-          Notifications{inbox.unread > 0 ? ` (${inbox.unread} unread)` : ''}
-        </button>
-      </section>}
-      {section === 'home' && !props.activeTable && <section className="club-profile">
-        <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
-      </section>}
       {section === 'tables' && !props.activeTable && props.onOpenPresets && <section className="club-profile">
         <button className="club-button" onClick={() => start(() => props.onOpenPresets?.())}>Table presets</button>
       </section>}

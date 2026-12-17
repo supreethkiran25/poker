@@ -36,6 +36,11 @@ test('host can lock entry, transfer host and remove a guest between hands', asyn
     await expect(host.getByRole('heading', { name: 'Friday Hold’em' })).toHaveCount(0);
     await expect(guestPanel.getByRole('status')).toHaveText('Guest removed.');
   } finally {
-    await Promise.all(contexts.map(context => context.close()));
+    for (const context of contexts) {
+      for (const p of context.pages()) {
+        await p.close({ runBeforeUnload: false }).catch(() => {});
+      }
+      await context.close().catch(() => {});
+    }
   }
 });

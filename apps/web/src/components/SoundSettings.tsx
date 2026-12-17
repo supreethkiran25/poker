@@ -32,6 +32,11 @@ export function SoundSettings({ onClose }: { onClose: () => void }) {
           localStorage.setItem('poker_haptics', String(event.target.checked));
         }}/> Vibrate on your turn
       </label>}
+      <label className="club-toggle">
+        <input type="checkbox" defaultChecked={localStorage.getItem('poker_room_ambience') === 'true'} onChange={event => {
+          import('../audio/sound-manager.js').then(({ soundManager }) => soundManager.setAmbienceEnabled(event.target.checked));
+        }}/> Quiet room ambience
+      </label>
       <PushNotificationControl />
     </div>
   </Sheet>;

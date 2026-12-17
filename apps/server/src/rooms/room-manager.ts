@@ -67,6 +67,7 @@ export class Room {
   public recentActionIds: Set<string> = new Set();
   public nextHandTimerHandle: NodeJS.Timeout | null = null;
   public nextHandReadyPlayers: Set<string> = new Set();
+  public pausedBetweenHands: boolean = false;
   private humanTurnTimer: NodeJS.Timeout | null = null;
   private turnExpiresAt: number | null = null;
   public botTimerHandle: NodeJS.Timeout | null = null;
@@ -195,8 +196,9 @@ export class Room {
       : BOT_PROFILES;
 
     const existingNames = new Set(Array.from(this.players.values()).map((p) => p.name));
-    const availableMatching = matchingProfiles.filter((p) => !existingNames.has(p.name));
-    const availableAny = BOT_PROFILES.filter((p) => !existingNames.has(p.name));
+    const existingAvatars = new Set(Array.from(this.players.values()).map((p) => p.avatar));
+    const availableMatching = matchingProfiles.filter((p) => !existingNames.has(p.name) && !existingAvatars.has(p.avatar));
+    const availableAny = BOT_PROFILES.filter((p) => !existingNames.has(p.name) && !existingAvatars.has(p.avatar));
     const pool =
       availableMatching.length > 0
         ? availableMatching
@@ -622,17 +624,41 @@ export class Room {
 
     // Check if at least 2 players have chips to continue
     const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
-    if (activeWithChips.length >= 2) {
+    if (activeWithChips.length >= 2 && !this.pausedBetweenHands) {
       // Auto-continue to next hand after 8 seconds (gives full 7s auto-fade + 700ms transition time)
       this.nextHandTimerHandle = setTimeout(() => {
         this.nextHandTimerHandle = null;
-        if (this.engine.getPhase() === 'HAND_COMPLETE') {
+        if (this.engine.getPhase() === 'HAND_COMPLETE' && !this.pausedBetweenHands) {
           const res = this.startNextHand();
           if (res.success && this.onStateChanged) {
             this.onStateChanged();
           }
         }
       }, 8000);
+    }
+  }
+
+  public setPausedBetweenHands(paused: boolean): void {
+    this.pausedBetweenHands = paused;
+    if (paused && this.nextHandTimerHandle) {
+      clearTimeout(this.nextHandTimerHandle);
+      this.nextHandTimerHandle = null;
+    } else if (!paused && this.engine.getPhase() === 'HAND_COMPLETE' && !this.nextHandTimerHandle) {
+      const activeWithChips = this.engine.getPlayers().filter((p) => p !== null && p.chips > 0 && !p.sittingOut);
+      if (activeWithChips.length >= 2) {
+        this.nextHandTimerHandle = setTimeout(() => {
+          this.nextHandTimerHandle = null;
+          if (this.engine.getPhase() === 'HAND_COMPLETE' && !this.pausedBetweenHands) {
+            const res = this.startNextHand();
+            if (res.success && this.onStateChanged) {
+              this.onStateChanged();
+            }
+          }
+        }, 3000);
+      }
+    }
+    if (this.onStateChanged) {
+      this.onStateChanged();
     }
   }
 
@@ -855,6 +881,7 @@ export class Room {
       players: playersList,
       createdAt: this.createdAt,
       nextHandReadyPlayerIds: Array.from(this.nextHandReadyPlayers),
+      pausedBetweenHands: this.pausedBetweenHands,
       ledger: ledgerEntries,
       ledgerSummary,
     };

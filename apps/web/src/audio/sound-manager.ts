@@ -22,6 +22,9 @@ class SoundManager {
   private interacted = false;
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
+  private voiceDucking: boolean = false;
+  private ambienceNode: AudioBufferSourceNode | null = null;
+  private ambienceGain: GainNode | null = null;
   private lastSoundTimes: Record<string, number> = {};
 
   constructor() {
@@ -46,8 +49,20 @@ class SoundManager {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    if (this.output && this.ctx) this.output.gain.setValueAtTime(readVolume() / 100, this.ctx.currentTime);
+    if (this.output && this.ctx) {
+      const base = readVolume() / 100;
+      const ducked = this.voiceDucking ? base * 0.55 : base;
+      this.output.gain.setValueAtTime(ducked, this.ctx.currentTime);
+    }
     return this.ctx;
+  }
+
+  public setVoiceDucking(active: boolean): void {
+    this.voiceDucking = active;
+    if (this.output && this.ctx) {
+      const base = readVolume() / 100;
+      this.output.gain.setValueAtTime(active ? base * 0.55 : base, this.ctx.currentTime);
+    }
   }
 
   public toggleMute(): boolean {
@@ -254,6 +269,13 @@ class SoundManager {
   /**
    * General chip sound (backward compatibility for clicks and interactions)
    */
+  public playChipSlide(settled: boolean): void {
+    if (!this.canPlay(settled ? 'chipArrival' : 'chipDeparture', 95)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    this.synthesizeChipClick(ctx, ctx.currentTime, settled ? .9 : .73, settled ? .09 : .055);
+  }
+
   public playChips(): void {
     this.playCallChips();
   }
@@ -461,6 +483,119 @@ class SoundManager {
       osc.start(t + 0.12 + idx * 0.09);
       osc.stop(t + 0.12 + idx * 0.09 + 0.38);
     });
+  }
+
+  /**
+   * Subtle riffle shuffle sound when a new hand begins.
+   */
+  public playShuffle(): void {
+    if (!this.canPlay('cardDeal', 400)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const riffleCount = 8;
+    for (let i = 0; i < riffleCount; i++) {
+      const offset = i * 0.022;
+      const bufferSize = Math.floor(ctx.sampleRate * 0.018);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let j = 0; j < bufferSize; j++) {
+        data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (ctx.sampleRate * 0.004));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600 + i * 80, t + offset);
+      filter.Q.setValueAtTime(1.8, t + offset);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.08, t + offset);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.018);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.output ?? ctx.destination);
+      src.start(t + offset);
+    }
+  }
+
+  /**
+   * Subtle action-confirmation click.
+   */
+  public playActionConfirm(): void {
+    if (!this.canPlay('check', 80)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(320, t + 0.045);
+
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+
+    osc.connect(gain);
+    gain.connect(this.output ?? ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.045);
+  }
+
+  /**
+   * Optional quiet room ambience (warm low-level filtered noise).
+   */
+  public setAmbienceEnabled(enabled: boolean): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('poker_room_ambience', String(enabled));
+    }
+    if (!enabled) {
+      if (this.ambienceNode) {
+        try { this.ambienceNode.stop(); } catch {}
+        this.ambienceNode.disconnect();
+        this.ambienceNode = null;
+      }
+      if (this.ambienceGain) {
+        this.ambienceGain.disconnect();
+        this.ambienceGain = null;
+      }
+      return;
+    }
+    const ctx = this.init();
+    if (!ctx || this.ambienceNode) return;
+
+    const bufferSize = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.02 * white) / 1.02;
+      data[i] = lastOut * 0.4;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(280, ctx.currentTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.035, ctx.currentTime);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.output ?? ctx.destination);
+    src.start();
+
+    this.ambienceNode = src;
+    this.ambienceGain = gain;
   }
 }
 

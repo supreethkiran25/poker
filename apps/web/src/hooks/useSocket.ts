@@ -1,3 +1,4 @@
+import { presentChips } from '../features/table/chipPresentation.js';
 import type { Appearance } from '../components/AppearanceSheet.js';
 import { createDraftKeys, joinDraftKeys } from './useMobileDraft.js';
 import { useEffect, useState, useRef, useCallback } from 'react';
@@ -280,13 +281,17 @@ export function useSocket() {
       if (requestRef.current === 'start' && state.phase !== 'WAITING_FOR_PLAYERS') finishRequest();
       const prevState = prevGameStateRef.current;
       prevGameStateRef.current = state;
+      if (prevState) presentChips(roomStateRef.current.code, prevState, state);
       setGameState(state);
 
       const myId = localStorage.getItem('poker_player_id');
       const me = state.players.find((p) => p.id === myId);
 
       // Turn alert: Gentle casino chime when action lands on me
-      if (prevState && state.handNumber !== prevState.handNumber && me?.holeCards.length) soundManager.playCardDeal();
+      if (prevState && state.handNumber !== prevState.handNumber) {
+        soundManager.playShuffle();
+        if (me?.holeCards.length) soundManager.playCardDeal();
+      }
       if (prevState && me?.isTurn && !prevIsTurnRef.current) {
         soundManager.playTurnAlert();
         soundManager.pulseTurn();
@@ -306,13 +311,7 @@ export function useSocket() {
               player.currentBet > (prevPlayer?.currentBet || 0);
 
             if (isNewAction) {
-              if (player.isAllIn) {
-                soundManager.playAllInChips();
-              } else if (player.lastAction.type === 'raise' || player.lastAction.type === 'bet') {
-                soundManager.playRaiseChips(player.lastAction.amount);
-              } else if (player.lastAction.type === 'call') {
-                soundManager.playCallChips(player.lastAction.amount);
-              } else if (player.lastAction.type === 'check') {
+              if (player.lastAction.type === 'check') {
                 soundManager.playCheck();
               } else if (player.lastAction.type === 'fold') {
                 soundManager.playFold();
@@ -323,16 +322,11 @@ export function useSocket() {
         }
       }
 
-      // Community cards dealt / street change: Card deal sound & pot collection
+      // Community cards retain their own deal sound.
       if (prevState && state.communityCards.length > prevState.communityCards.length) {
         soundManager.playCardDeal();
-        soundManager.playPotCollect();
       }
 
-      // Showdown / Pot award
-      if (state.phase === 'HAND_COMPLETE' && prevState?.phase !== 'HAND_COMPLETE' && state.lastHandResult) {
-        soundManager.playPotCollect();
-      }
     });
 
     socket.on('chat:message', (msg: ChatMessage) => {
@@ -579,9 +573,7 @@ export function useSocket() {
       } else if (result?.ok) {
         if (type === 'check') soundManager.playCheck();
         else if (type === 'fold') soundManager.playFold();
-        else if (type === 'all-in') soundManager.playAllInChips();
-        else if (type === 'raise' || type === 'bet') soundManager.playRaiseChips(amount);
-        else soundManager.playCallChips(amount);
+        soundManager.playActionConfirm();
       }
     });
   }, [roomState]);

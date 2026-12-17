@@ -5,9 +5,10 @@ import { Sheet } from './ui/Sheet.js';
 
 export function HostControls({ room, socket, onClose }: { room: RoomPublicState; socket: Socket; onClose: () => void }) {
   const [pending, setPending] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [message, setMessage] = useState('');
   const [confirmation, setConfirmation] = useState<{ action: 'remove' | 'transfer'; target: string; name: string }>();
-  async function submit(payload: { action: 'capacity'; seats: number } | { action: 'lock'; locked: boolean } | { action: 'remove' | 'transfer'; target: string }) {
+  async function submit(payload: { action: 'capacity'; seats: number } | { action: 'lock'; locked: boolean } | { action: 'pause'; paused: boolean } | { action: 'remove' | 'transfer'; target: string }) {
     setPending(true);
     try {
       const reply = await socket.timeout(4000).emitWithAck('room:host-control', payload);
@@ -15,7 +16,10 @@ export function HostControls({ room, socket, onClose }: { room: RoomPublicState;
       else {
         setConfirmation(undefined);
         if (payload.action === 'transfer') onClose();
-        else setMessage(payload.action === 'lock' ? (payload.locked ? 'Table locked.' : 'Table unlocked.') : payload.action === 'capacity' ? 'Seat capacity updated.' : 'Guest removed.');
+        else if (payload.action === 'pause') {
+          setPaused(payload.paused);
+          setMessage(payload.paused ? 'Paused between hands.' : 'Resumed.');
+        } else setMessage(payload.action === 'lock' ? (payload.locked ? 'Table locked.' : 'Table unlocked.') : payload.action === 'capacity' ? 'Seat capacity updated.' : 'Guest removed.');
       }
     } catch {
       setMessage('The table could not be updated.');
@@ -27,6 +31,9 @@ export function HostControls({ room, socket, onClose }: { room: RoomPublicState;
     <div className="club-form">
       <button className="club-button" disabled={pending} onClick={() => void submit({ action: 'lock', locked: !room.locked })}>
         {room.locked ? 'Unlock table' : 'Lock table'}
+      </button>
+      <button className="club-button" disabled={pending} onClick={() => void submit({ action: 'pause', paused: !paused })}>
+        {paused ? 'Resume between hands' : 'Pause between hands'}
       </button>
       <label htmlFor="host-seat-capacity">Seat capacity</label>
       <select id="host-seat-capacity" value={room.config.maxPlayers} disabled={pending || room.status === 'PLAYING'}

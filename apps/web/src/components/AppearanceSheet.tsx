@@ -29,8 +29,8 @@ export function AppearanceSheet({ current, save, onClose }: {
     }}>
       <label htmlFor="appearance-felt">Table felt</label>
       <select id="appearance-felt" value={draft.felt} onChange={event => setDraft({ ...draft, felt: event.target.value as Appearance['felt'] })}>
-        <option value="classic">Classic green</option><option value="midnight">Midnight blue</option>
-        <option value="burgundy">Burgundy</option><option value="charcoal">Charcoal</option>
+        <option value="classic">Classic Club — deep green</option><option value="midnight">Midnight Club — midnight blue</option>
+        <option value="burgundy">Heritage Club — burgundy</option><option value="charcoal">Obsidian Club — charcoal</option>
       </select>
       <label htmlFor="appearance-back">Card back</label>
       <select id="appearance-back" value={draft.back} onChange={event => setDraft({ ...draft, back: event.target.value as Appearance['back'] })}>

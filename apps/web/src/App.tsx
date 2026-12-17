@@ -5,6 +5,7 @@ import { useAppUpdate } from './hooks/useAppUpdate.js';
 import { useSocket } from './hooks/useSocket.js';
 import { useVoiceChat } from './hooks/useVoiceChat.js';
 import { LandingPage, guestOnboarded } from './pages/LandingPage.js';
+import { PrototypeStudio } from './pages/PrototypeStudio.js';
 import { parseRoomCode } from './utils/invite.js';
 import { appLifecycle } from './utils/appLifecycle.js';
 import { browsingPath, isMobileLayout, isTouchLayout, restoreDestinationScroll, tableReturnPath, useMobileLayout } from './utils/mobileNavigation.js';

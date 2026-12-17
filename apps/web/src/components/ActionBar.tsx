@@ -11,11 +11,13 @@ interface ActionBarProps {
   smallBlind: number;
   blocked: boolean;
   mobile?: boolean;
+  contextual?: boolean;
   endsAt?: number | null;
   onAction: (type: ActionType, amount?: number) => void;
 }
 
-export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, mobile, endsAt, onAction }: ActionBarProps) {
+export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, mobile, contextual, endsAt, onAction }: ActionBarProps) {
+  const useSizingSheet = mobile || contextual;
   const raise = legalActions.find(action => action.type === 'raise' || action.type === 'bet');
   const minimum = raise?.minAmount ?? 0;
   const maximum = raise?.maxAmount ?? minimum;
@@ -78,8 +80,8 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
     </div>;
 
   return <section className="bet-controls" aria-label="Betting actions" aria-busy={blocked}>
-    {!mobile && sizing}
-    {mobile && expanded && raise && !blocked && <Sheet title={raise.type === 'raise' ? 'Choose raise amount' : 'Choose bet amount'}
+    {!useSizingSheet && sizing}
+    {useSizingSheet && expanded && raise && !blocked && <Sheet title={raise.type === 'raise' ? 'Choose raise amount' : 'Choose bet amount'}
       onClose={() => setExpanded(false)}>
       <p>Allowed range {formatChips(minimum)} to {formatChips(maximum)}</p>
       {endsAt && <TurnCountdown endsAt={endsAt} playerName="You"/>}
@@ -93,7 +95,7 @@ export function ActionBar({ legalActions, pot, currentBet, smallBlind, blocked, 
       {!mobile && allIn && <button className="club-button bet-all-in" disabled={blocked} onClick={() => setConfirmAllIn(true)}>All-in</button>}
       {check && <button className="club-button bet-match" disabled={blocked} onClick={() => onAction('check')}>Check</button>}
       {call && <button className="club-button bet-match" disabled={blocked} onClick={() => onAction('call')}>Call {formatChips(call.minAmount ?? 0)}</button>}
-      {mobile && raise && <button className="club-button club-primary bet-open" disabled={blocked} onClick={() => setExpanded(true)}>{raise.type === 'raise' ? 'Raise' : 'Bet'}</button>}
+      {useSizingSheet && raise && <button className="club-button club-primary bet-open" disabled={blocked} onClick={() => setExpanded(true)}>{raise.type === 'raise' ? 'Raise' : 'Bet'}</button>}
       {mobile && allIn && <button className="club-button bet-all-in" disabled={blocked} onClick={() => setConfirmAllIn(true)}>All-in</button>}
     </div>}
   </section>;

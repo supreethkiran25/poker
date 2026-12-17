@@ -10,7 +10,10 @@ import { useEffect, useState } from 'react';
 import type { GamePublicState, RoomPublicState, ActionType, RoomConfig, BotPersonality, BotDifficulty } from '@poker/shared';
 import { formatChips } from '@poker/shared';
 import { ArrowLeft, BookOpen, Bot, History, House, LoaderCircle, LogOut, MessageSquare, Mic, MicOff, MoreHorizontal, Receipt, Settings, Share2 } from 'lucide-react';
+import { soundManager } from '../audio/sound-manager.js';
 import { TableArena } from '../features/table/TableArena.js';
+import { GameArenaV2 } from '../features/table/GameArenaV2.js';
+
 import { ActionBar } from './ActionBar.js';
 import { AddBotModal } from './AddBotModal.js';
 import { GameSummaryModal } from './GameSummaryModal.js';
@@ -67,6 +70,10 @@ export function PokerTable({
 }: PokerTableProps) {
   const mobile = useMobileLayout();
   const [inspectedId, setInspectedId] = useState<string>();
+  const someoneSpeaking = Object.values(speakingPeers).some(Boolean);
+  useEffect(() => {
+    soundManager.setVoiceDucking(someoneSpeaking);
+  }, [someoneSpeaking]);
   const inspected = gameState.players.find(player => player.id === inspectedId);
   const [panel, setPanel] = useState<Panel>();
   const [copyState, setCopyState] = useState('');
@@ -95,7 +102,8 @@ export function PokerTable({
 
   const actingPlayer = gameState.players.find(player => player.id === gameState.activePlayerId);
 
-  return <div className="table-screen" data-mobile={mobile}>
+  const legacy = typeof localStorage !== 'undefined' && localStorage.getItem('poker_legacy_arena') === 'true';
+  return <div className="table-screen" data-mobile={mobile} data-scene={!legacy}>
     <TableAlertBanner alerts={tableAlerts}/>
     <header className="table-toolbar">
       {mobile && <button className="club-icon" aria-label="Back to lobby screens" onClick={onMinimize}><ArrowLeft size={18}/></button>}
@@ -114,13 +122,17 @@ export function PokerTable({
         </button>
       </div>
     </header>
-    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
-    <footer className="table-actions" data-complete={complete}>
-      {mobile && !complete && actingPlayer && <div className="table-waiting">
+    {legacy ? (
+      <TableArena roomCode={roomState.code} game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
+    ) : (
+      <GameArenaV2 roomCode={roomState.code} game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
+    )}
+    <footer className="table-actions" data-complete={complete} data-acting={gameState.legalActions.length > 0}>
+      {legacy && mobile && !complete && actingPlayer && <div className="table-waiting">
         <span role={actionPending ? 'status' : undefined}>{actionPending ? 'Sending action…' : actingPlayer.id === myPlayerId ? 'Your turn' : `${actingPlayer.name} to act`}</span>
         {gameState.turnExpiresAt && <TurnCountdown key={gameState.turnExpiresAt} endsAt={gameState.turnExpiresAt} playerName={actingPlayer.id === myPlayerId ? 'You' : actingPlayer.name}/>}
       </div>}
-      {actionPending && !mobile && <p className="table-pending" role="status">Sending action…</p>}
+      {actionPending && (!mobile || !legacy) && <p className="table-pending" role="status">Sending action…</p>}
       {(!mobile || complete) && result && result.result.winners.length > 0 && <div className="table-result" data-complete={complete} role="status">
         <span>Hand {result.hand}{result.result.potBreakdown.some(pot => pot.winnerIds.length > 1) ? ' · Split pot' : ''}</span>
         <ul>{result.result.winners.map(winner => <li key={winner.playerId}>
@@ -138,7 +150,7 @@ export function PokerTable({
         }}>{me?.isHost ? 'Deal next hand' : myReady ? 'Ready ✓' : 'Ready'}</button>}
       </div></div> :
         <ActionBar key={gameState.actionRevision ?? gameState.activePlayerId} onAction={onAction} pot={gameState.pot}
-          mobile={mobile} endsAt={gameState.turnExpiresAt} currentBet={gameState.currentBet} smallBlind={roomState.config.smallBlind} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
+          mobile={mobile} contextual={!legacy} endsAt={gameState.turnExpiresAt} currentBet={gameState.currentBet} smallBlind={roomState.config.smallBlind} legalActions={gameState.legalActions} blocked={actionBlocked}/>}
     </footer>
     {panel === 'menu' && <Sheet title="Table menu" onClose={close}><div className="club-form">
       {practice && <button className="club-button" onClick={() => setPanel('guide')}>Practice guide</button>}

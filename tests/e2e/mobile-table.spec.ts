@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { GamePublicState } from '@poker/shared';
 import { onboard } from './helpers.js';
 
-const origin = 'http://127.0.0.1:4411';
+const origin = `http://127.0.0.1:${process.env.POKER_E2E_PORT ?? 4411}`;
 const viewports = [
   { width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 812 },
   { width: 390, height: 844 }, { width: 430, height: 932 },
@@ -52,8 +52,8 @@ for (const count of counts) {
       }
       await page.getByRole('button', {name:'Start game'}).click();
       const arena = page.getByRole('main', {name:'Poker table'});
-      await expect(arena.locator('.felt-seat')).toHaveCount(count);
-      await expect(arena.locator('.felt-opponents [role="img"][aria-label="Face-down card"]')).toHaveCount((count - 1) * 2);
+      await expect(arena.locator('.v2-seat')).toHaveCount(count);
+      await expect(arena.locator('.v2-opponents [role="img"][aria-label="Face-down card"]')).toHaveCount((count - 1) * 2);
 
       if (reconnecting) {
         const seat = arena.locator('[data-seat-index="1"]');
@@ -71,10 +71,10 @@ for (const count of counts) {
       for (const viewport of viewports) {
         await page.setViewportSize(viewport);
         const geometry = await page.evaluate(() => {
-          const boxes = Array.from(document.querySelectorAll('.felt-seat, .felt-community, .felt-hand, .table-actions'))
+          const boxes = Array.from(document.querySelectorAll('.v2-seat, .v2-community, .v2-local-cards, .table-actions'))
             .filter(node => node.getBoundingClientRect().height > 0)
             .map(node => ({name:node.className, rect:node.getBoundingClientRect().toJSON()}));
-          return {scrollWidth:document.documentElement.scrollWidth, viewport:innerWidth, boxes, arena:document.querySelector('.felt-arena')!.getBoundingClientRect().toJSON()};
+          return {scrollWidth:document.documentElement.scrollWidth, viewport:innerWidth, boxes, arena:document.querySelector('.v2-lounge')!.getBoundingClientRect().toJSON()};
         });
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewport);
         for (const [index, {name, rect}] of geometry.boxes.entries()) {
@@ -93,9 +93,9 @@ for (const count of counts) {
         }
       }
       await page.setViewportSize(viewports[3]);
-      expect(await arena.locator('.felt-opponent').evaluateAll(nodes => nodes.map(node => Number((node as HTMLElement).dataset.seatIndex))))
+      expect(await arena.locator('.v2-opponent-slot').evaluateAll(nodes => nodes.map(node => Number((node as HTMLElement).dataset.seatIndex))))
         .toEqual(Array.from({length:count - 1}, (_, index) => index + 1));
-      await arena.locator('.felt-opponent .felt-seat').first().click();
+      await arena.locator('.v2-opponent-slot .v2-seat').first().click();
       await expect(page.getByRole('dialog').getByText('Committed',{exact:true})).toBeVisible();
       await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
       if (process.env.POKER_SCREENSHOTS) await page.screenshot({path:`${process.env.POKER_SCREENSHOTS}/${count}-players.png`, animations:'disabled'});
@@ -148,7 +148,12 @@ for (const count of counts) {
       }
       expect(phases).toEqual(['PREFLOP','FLOP','TURN','RIVER','HAND_COMPLETE']);
       await expect(page.getByText('Hand 1 complete', {exact:true})).toBeVisible();
-      await expect(arena.locator('.felt-community [role="img"]')).toHaveCount(5);
+      await expect(arena.locator('.v2-community [role="img"]')).toHaveCount(5);
+      const boardCard = arena.locator('.v2-community .play-card').first();
+      const holeCard = arena.locator('.v2-local-cards .play-card').first();
+      await expect.poll(async () => (await boardCard.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(39);
+      await expect.poll(async () => (await holeCard.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(53);
+
       if (count === 10 && process.env.POKER_SCREENSHOTS) await page.screenshot({path:`${process.env.POKER_SCREENSHOTS}/10-players-showdown.png`, animations:'disabled'});
       const settled = current!.players.reduce((sum, player) => sum + player.chips, 0);
       expect(settled).toBe(100000 * count - (count === 10 ? 160000 : 0));

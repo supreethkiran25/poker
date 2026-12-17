@@ -30,22 +30,22 @@ test('private invite keeps seats, chat and authoritative settlement in sync', as
     await host.getByRole('button',{name:'Start game'}).click();
     for (const page of [host,guest]) {
       await expect(page.getByRole('main',{name:'Poker table'})).toBeVisible();
-      await expect(page.locator('.felt-hand [role=img]')).toHaveCount(2);
+      await expect(page.locator('.v2-local-cards [role=img]')).toHaveCount(2);
     }
     if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') {
       await host.screenshot({path:`${process.env.POKER_SCREENSHOTS}/1440-table.png`,animations:'disabled'});
       await guest.screenshot({path:`${process.env.POKER_SCREENSHOTS}/390-table.png`,animations:'disabled'});
     }
-    const cards = await guest.locator('.felt-hand [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
+    const cards = await guest.locator('.v2-local-cards [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
     await guest.reload();
-    await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(cards);
+    await expect.poll(() => guest.locator('.v2-local-cards [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(cards);
     await guestContext.setOffline(true);
     await guest.evaluate(() => window.dispatchEvent(new Event('poker-test-drop')));
     await expect(guest.getByRole('status').filter({hasText:'Reconnecting'})).toBeVisible();
     if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') await guest.screenshot({path:`${process.env.POKER_SCREENSHOTS}/390-reconnecting.png`});
     await guestContext.setOffline(false);
     await expect(guest.getByRole('status').filter({hasText:'Reconnecting'})).toHaveCount(0);
-    await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(cards);
+    await expect.poll(() => guest.locator('.v2-local-cards [role=img]').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(cards);
     await guest.getByRole('button',{name:'Table chat'}).click();
     await guest.getByRole('textbox',{name:'Message'}).fill('Good luck!');
     await guest.getByRole('button',{name:'Send message'}).click();
@@ -62,8 +62,8 @@ test('private invite keeps seats, chat and authoritative settlement in sync', as
     if (process.env.POKER_MEASURE) console.log(`Browser click to both rendered settlements (${browserName}, loopback): ${Math.round(performance.now() - turnStart)} ms`);
     await expect(host.getByText(/Blair won/)).toBeVisible();
     await expect(guest.getByText(/You won/)).toBeVisible();
-    await expect(host.locator('.felt-seat[data-winner="true"]').filter({hasText:'Blair'}).getByText('Winner',{exact:true})).toBeVisible();
-    await expect(guest.locator('.felt-self .felt-seat').getByText('Winner',{exact:true})).toBeVisible();
+    await expect(host.locator('.v2-seat[data-winner="true"]').filter({hasText:'Blair'}).locator('.v2-seat-status strong')).toBeVisible();
+    await expect(guest.locator('.v2-local .v2-seat').locator('.v2-seat-status strong')).toBeVisible();
     if (process.env.POKER_SCREENSHOTS && browserName === 'chromium') await guest.screenshot({path:`${process.env.POKER_SCREENSHOTS}/390-result.png`});
     await host.getByRole('button',{name:'Deal next hand'}).click();
     await expect(guest.getByText(/Hand 2 ·/)).toBeVisible();
@@ -176,16 +176,15 @@ test('beta voice gate hides microphone controls while the lobby still works', as
   await expect(page.getByRole('button', {name:'Manage bots'})).toBeVisible();
 });
 
-test('room-code join plays all four streets and renders the same showdown', async ({browser, browserName}) => {
-  test.skip(browserName !== 'chromium', 'Cross-browser restore is covered by the invite scenario.');
+test('room-code join plays all four streets and renders the same showdown', async ({browser, baseURL}) => {
   const desktop = await browser.newContext({viewport:{width:1440,height:900}});
   const mobile = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   try {
     const host = await desktop.newPage();
     const guest = await mobile.newPage();
-    await host.goto('http://127.0.0.1:4411');
+    await host.goto(baseURL!);
     const invite = await createTable(host, 'Avery');
-    await guest.goto('http://127.0.0.1:4411');
+    await guest.goto(baseURL!);
     await guest.getByRole('button',{name:/Join a table/i}).click();
     const onboarding = guest.getByRole('dialog',{name:'Set up your guest profile'});
     await onboarding.getByLabel('Display name').fill('Blair');
@@ -196,14 +195,21 @@ test('room-code join plays all four streets and renders the same showdown', asyn
     await join.getByRole('button',{name:'Join table'}).click();
     await guest.getByRole('button',{name:'I’m ready'}).click();
     await host.getByRole('button',{name:'Start game'}).click();
+    const stage = host.locator('.v2-stage');
+    const tableBounds = await stage.boundingBox();
+    const raise = host.getByRole('button', {name: 'Raise', exact: true});
+    expect((await raise.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+    await raise.click();
+    expect(await stage.boundingBox()).toEqual(tableBounds);
     const slider = host.getByRole('slider',{name:'Raise amount slider'});
     const minimum = Number(await host.getByLabel('Raise to',{exact:true}).getAttribute('min'));
     await slider.press('ArrowRight');
     await expect(host.getByLabel('Raise to',{exact:true})).toHaveValue(String(minimum + 50));
+    await host.getByRole('dialog', {name: 'Choose raise amount'}).getByRole('button', {name: 'Close'}).click();
     await expect(host.getByRole('button',{name:'Fold',exact:true})).toBeVisible();
     for (const page of [host,guest]) {
-      await expect(page.locator('.felt-opponents').getByRole('img',{name:'Face-down card'})).toHaveCount(2);
-      const timer = page.locator('.felt-turn, .table-waiting').getByRole('timer');
+      await expect(page.locator('.v2-opponents').getByRole('img',{name:'Face-down card'})).toHaveCount(2);
+      const timer = page.locator('.v2-turn-banner').getByRole('timer');
       await expect(timer).toHaveText(/^\d+s left$/);
     }
     const timer = host.getByRole('timer', {name:'Turn time remaining for You'});
@@ -212,7 +218,7 @@ test('room-code join plays all four streets and renders the same showdown', asyn
     await host.getByRole('button',{name:/^Call /}).click();
     await guest.getByRole('button',{name:'Check',exact:true}).click();
     for (const [street,count] of [['Flop',3],['Turn',4],['River',5]] as const) {
-      for (const page of [host,guest]) await expect(page.locator('.felt-community [role=img]')).toHaveCount(count);
+      for (const page of [host,guest]) await expect(page.locator('.v2-community [role=img]')).toHaveCount(count);
       if (street === 'River' && process.env.POKER_SCREENSHOTS) {
         for (const [page,width] of [[host,1440],[guest,390]] as const) {
           await page.screenshot({path:`${process.env.POKER_SCREENSHOTS}/${width}-river.png`,animations:'disabled'});
@@ -223,11 +229,11 @@ test('room-code join plays all four streets and renders the same showdown', asyn
     }
     for (const page of [host,guest]) {
       await expect(page.getByText('Hand 1 complete',{exact:true})).toBeVisible();
-      await expect(page.locator('.felt-street strong')).toContainText('200 awarded');
+      await expect(page.locator('.v2-pot-badge strong')).toContainText('200 awarded');
       await expect(page.locator('.table-result li').first()).toContainText('won');
-      const revealed = page.locator('.felt-reveal[data-hidden=false]').getByRole('img', {name: / of /});
+      const revealed = page.locator('.v2-opponent-cards').getByRole('img', {name: / of /});
       await expect(revealed).toHaveCount(2);
-      expect((await revealed.first().boundingBox())?.width).toBeGreaterThanOrEqual(34);
+      await expect.poll(async () => (await revealed.first().boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(34);
     }
   } finally {
     await mobile.close();
@@ -261,12 +267,12 @@ test('touch invite continues after onboarding and Back closes chat without leavi
     await expect(chat).toHaveCount(0);
     await expect(guest.getByRole('main', { name: 'Poker table' })).toBeVisible();
     await expect(guest).toHaveURL(invite);
-    const cards = await guest.locator('.felt-hand [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
+    const cards = await guest.locator('.v2-local-cards [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
     await guest.goBack();
     await expect(guest.getByRole('button', { name: 'Resume table' })).toBeVisible();
     await guest.getByRole('button', { name: 'Resume table' }).click();
     await expect(guest).toHaveURL(invite);
-    await expect.poll(() => guest.locator('.felt-hand [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(cards);
+    await expect.poll(() => guest.locator('.v2-local-cards [role=img]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(cards);
     await host.getByRole('button', { name: /^Call / }).click();
     await expect(guest.getByRole('button', { name: 'Check', exact: true })).toBeVisible();
     const quickActions = guest.getByRole('region', {name:'Betting actions'});
