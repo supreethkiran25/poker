@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ClientSocket, type Socket as ClientSocketType } from 'socket.io-client';
@@ -81,6 +81,56 @@ describe('Bot Integration & Automation', () => {
       expect(room.players.get('host-1')!.chips).toBe(1000);
     });
 
+    it.each([false, true])('folds an idle human facing a bet, including practice (%s)', (practice) => {
+      vi.useFakeTimers();
+      const room = new Room('host', 'Alice', 'avatar-1');
+      try {
+        room.isPractice = practice;
+        if (practice) room.addBot('whale');
+        else {
+          room.addPlayer('guest', 'Blair', 'avatar-2');
+          room.setPlayerReady('guest', true);
+        }
+        room.startGame();
+        const before = room.getGamePublicState('host');
+        expect(before.activePlayerId).toBe('host');
+        expect(before.turnExpiresAt).toBe(Date.now() + 30000);
+        vi.advanceTimersByTime(29999);
+        expect(room.getGamePublicState('host').actionRevision).toBe(before.actionRevision);
+        vi.advanceTimersByTime(1);
+        const after = room.getGamePublicState('host');
+        expect(after.turnExpiresAt).toBeNull();
+        expect(after.phase).toBe('HAND_COMPLETE');
+        expect(after.players.find(player => player.id === 'host')?.hasFolded).toBe(true);
+      } finally {
+        room.clearHumanTurn();
+        room.clearBotTimer();
+        room.clearNextHandTimer();
+        vi.useRealTimers();
+      }
+    });
+
+    it('checks when the timed-out player can check', () => {
+      vi.useFakeTimers();
+      const room = new Room('host', 'Alice', 'avatar-1');
+      try {
+        room.addPlayer('guest', 'Blair', 'avatar-2');
+        room.setPlayerReady('guest', true);
+        room.startGame();
+        expect(room.handlePlayerAction('host', 'call-blind', 'call').success).toBe(true);
+        expect(room.getGamePublicState('guest').legalActions.some(action => action.type === 'check')).toBe(true);
+        vi.advanceTimersByTime(30000);
+        const state = room.getGamePublicState('guest');
+        expect(state.phase).toBe('FLOP');
+        expect(state.players.find(player => player.id === 'guest')?.hasFolded).toBe(false);
+        expect(state.turnExpiresAt).toBe(Date.now() + 30000);
+      } finally {
+        room.clearHumanTurn();
+        room.clearNextHandTimer();
+        vi.useRealTimers();
+      }
+    });
+
     it('automates bot turns during gameplay', async () => {
       const room = new Room('host-1', 'Alice', 'avatar-1');
       const bot = room.addBot('shark');
@@ -107,8 +157,8 @@ describe('Bot Integration & Automation', () => {
         expect(room.engine.getActivePlayerId() !== bot.id || room.engine.getPhase() !== 'PREFLOP').toBe(true);
       }
 
+      room.clearHumanTurn();
       room.clearBotTimer();
-      room.clearTurnTimer();
       room.clearNextHandTimer();
     });
   });

@@ -5,7 +5,7 @@
 
 export const VIRTUAL_CURRENCY_SYMBOL = '₹';
 export const VIRTUAL_CURRENCY_DISCLAIMER =
-  '₹ values are virtual game credits and have no real-world monetary value.';
+  'Chips are free virtual game credits with no cash value.';
 
 /**
  * Formats integer virtual chips using the standard Indian numbering system.
@@ -44,4 +44,8 @@ export function validateVirtualEconomyConfig(
     return { valid: false, error: 'Big blind cannot exceed the configured starting stack' };
   }
   return { valid: true };
+}
+
+export function formatChips(amount: number): string {
+  return formatRupee(amount, '◈');
 }

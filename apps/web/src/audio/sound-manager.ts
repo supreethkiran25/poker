@@ -3,27 +3,66 @@
  * Synthesizes physical acoustic clay poker chips, metallic gold coins,
  * felt sliding, and authentic table interactions using Web Audio API.
  */
+export const soundCategories = ['dealing', 'chips', 'actions', 'turn', 'invitations'] as const;
+export type SoundCategory = typeof soundCategories[number];
+
+const categoryByCue: Record<string, SoundCategory> = {
+  coin: 'chips', callChips: 'chips', raiseChips: 'chips', allIn: 'chips', potCollect: 'chips',
+  check: 'actions', fold: 'actions', win: 'actions', cardDeal: 'dealing', turnAlert: 'turn', invitation: 'invitations',
+};
+
+export function readVolume() {
+  const raw = localStorage.getItem('poker_sound_volume');
+  const value = Number(raw);
+  return raw === null || !Number.isFinite(value) ? 35 : Math.min(100, Math.max(0, value));
+}
+
 class SoundManager {
+  private output?: GainNode;
+  private interacted = false;
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
+  private voiceDucking: boolean = false;
+  private ambienceNode: AudioBufferSourceNode | null = null;
+  private ambienceGain: GainNode | null = null;
   private lastSoundTimes: Record<string, number> = {};
 
   constructor() {
+    if (typeof window !== 'undefined') {
+      const activate = () => { this.interacted = true; };
+      window.addEventListener('pointerdown', activate, { once: true });
+      window.addEventListener('keydown', activate, { once: true });
+    }
     this.isMuted = typeof localStorage !== 'undefined' && localStorage.getItem('poker_muted') === 'true';
   }
 
   private init(): AudioContext | null {
-    if (this.isMuted) return null;
+    if (this.isMuted || !this.interacted || document.hidden || readVolume() === 0) return null;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        this.output = this.ctx!.createGain();
+        this.output.connect(this.ctx!.destination);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.output && this.ctx) {
+      const base = readVolume() / 100;
+      const ducked = this.voiceDucking ? base * 0.55 : base;
+      this.output.gain.setValueAtTime(ducked, this.ctx.currentTime);
+    }
     return this.ctx;
+  }
+
+  public setVoiceDucking(active: boolean): void {
+    this.voiceDucking = active;
+    if (this.output && this.ctx) {
+      const base = readVolume() / 100;
+      this.output.gain.setValueAtTime(active ? base * 0.55 : base, this.ctx.currentTime);
+    }
   }
 
   public toggleMute(): boolean {
@@ -49,6 +88,8 @@ class SoundManager {
    * Prevents spamming duplicate sounds within a few milliseconds
    */
   private canPlay(key: string, minIntervalMs: number = 80): boolean {
+    const category = categoryByCue[key];
+    if (category && localStorage.getItem(`poker_sound_${category}`) === 'false') return false;
     const now = Date.now();
     const last = this.lastSoundTimes[key] || 0;
     if (now - last < minIntervalMs) return false;
@@ -87,7 +128,7 @@ class SoundManager {
 
     noiseSource.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
+    noiseGain.connect(this.output ?? ctx.destination);
     noiseSource.start(time);
 
     // 2. Tonal body resonance (heavy 14g compression-molded ceramic body)
@@ -102,7 +143,7 @@ class SoundManager {
     oscGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.035);
 
     osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
+    oscGain.connect(this.output ?? ctx.destination);
 
     osc.start(time);
     osc.stop(time + 0.035);
@@ -130,7 +171,7 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t);
       osc.stop(t + 0.22);
@@ -213,7 +254,7 @@ class SoundManager {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.output ?? ctx.destination);
     noise.start(t);
 
     // 2. Torrent of chips falling
@@ -228,6 +269,13 @@ class SoundManager {
   /**
    * General chip sound (backward compatibility for clicks and interactions)
    */
+  public playChipSlide(settled: boolean): void {
+    if (!this.canPlay(settled ? 'chipArrival' : 'chipDeparture', 95)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    this.synthesizeChipClick(ctx, ctx.currentTime, settled ? .9 : .73, settled ? .09 : .055);
+  }
+
   public playChips(): void {
     this.playCallChips();
   }
@@ -258,7 +306,7 @@ class SoundManager {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t + delay);
       osc.stop(t + delay + 0.055);
@@ -295,7 +343,7 @@ class SoundManager {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.output ?? ctx.destination);
     noise.start(t);
   }
 
@@ -324,7 +372,7 @@ class SoundManager {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.output ?? ctx.destination);
 
     osc.start(t);
     osc.stop(t + 0.12);
@@ -367,7 +415,7 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.08 + 0.35);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t + idx * 0.08);
       osc.stop(t + idx * 0.08 + 0.35);
@@ -377,6 +425,30 @@ class SoundManager {
   /**
    * Hand win / Pot awarded: Celebratory chip sweep and warm major chime
    */
+  public playInvitation(): void {
+    if (!this.canPlay('invitation', 1500)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const start = ctx.currentTime;
+    tone.frequency.value = 420;
+    gain.gain.setValueAtTime(0.08, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+    tone.connect(gain);
+    gain.connect(this.output ?? ctx.destination);
+    tone.start(start);
+    tone.stop(start + 0.12);
+  }
+
+  public pulseTurn(): void {
+    if (!this.interacted || this.isMuted || document.hidden || localStorage.getItem('poker_haptics') !== 'true' ||
+        localStorage.getItem('poker_sound_turn') === 'false' ||
+        document.documentElement.classList.contains('reduce-motion') ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    navigator.vibrate?.(18);
+  }
+
   public playWin(): void {
     if (!this.canPlay('win', 1000)) return;
     const ctx = this.init();
@@ -406,11 +478,124 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12 + idx * 0.09 + 0.38);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.output ?? ctx.destination);
 
       osc.start(t + 0.12 + idx * 0.09);
       osc.stop(t + 0.12 + idx * 0.09 + 0.38);
     });
+  }
+
+  /**
+   * Subtle riffle shuffle sound when a new hand begins.
+   */
+  public playShuffle(): void {
+    if (!this.canPlay('cardDeal', 400)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const riffleCount = 8;
+    for (let i = 0; i < riffleCount; i++) {
+      const offset = i * 0.022;
+      const bufferSize = Math.floor(ctx.sampleRate * 0.018);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let j = 0; j < bufferSize; j++) {
+        data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (ctx.sampleRate * 0.004));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600 + i * 80, t + offset);
+      filter.Q.setValueAtTime(1.8, t + offset);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.08, t + offset);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.018);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.output ?? ctx.destination);
+      src.start(t + offset);
+    }
+  }
+
+  /**
+   * Subtle action-confirmation click.
+   */
+  public playActionConfirm(): void {
+    if (!this.canPlay('check', 80)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(320, t + 0.045);
+
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+
+    osc.connect(gain);
+    gain.connect(this.output ?? ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.045);
+  }
+
+  /**
+   * Optional quiet room ambience (warm low-level filtered noise).
+   */
+  public setAmbienceEnabled(enabled: boolean): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('poker_room_ambience', String(enabled));
+    }
+    if (!enabled) {
+      if (this.ambienceNode) {
+        try { this.ambienceNode.stop(); } catch {}
+        this.ambienceNode.disconnect();
+        this.ambienceNode = null;
+      }
+      if (this.ambienceGain) {
+        this.ambienceGain.disconnect();
+        this.ambienceGain = null;
+      }
+      return;
+    }
+    const ctx = this.init();
+    if (!ctx || this.ambienceNode) return;
+
+    const bufferSize = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.02 * white) / 1.02;
+      data[i] = lastOut * 0.4;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(280, ctx.currentTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.035, ctx.currentTime);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.output ?? ctx.destination);
+    src.start();
+
+    this.ambienceNode = src;
+    this.ambienceGain = gain;
   }
 }
 

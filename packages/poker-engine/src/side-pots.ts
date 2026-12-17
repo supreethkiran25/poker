@@ -119,7 +119,8 @@ export function calculatePots(contributions: PlayerContribution[]): {
  */
 export function distributePots(
   pots: SidePot[],
-  evaluations: Map<string, { category: number; ranks: number[] }>
+  evaluations: Map<string, { category: number; ranks: number[] }>,
+  oddChipOrder?: string[],
 ): PotPayout[] {
   const payouts: PotPayout[] = [];
 
@@ -164,6 +165,7 @@ export function distributePots(
       }
     }
 
+    if (oddChipOrder) potWinners.sort((a, b) => oddChipOrder.indexOf(a) - oddChipOrder.indexOf(b));
     // Split pot
     const share = Math.floor(pot.amount / potWinners.length);
     let remainder = pot.amount % potWinners.length;

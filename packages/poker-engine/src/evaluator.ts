@@ -280,3 +280,24 @@ export function evaluateHand(cards: Card[]): EvaluatedHand {
 
   return bestHand!;
 }
+
+/**
+ * Evaluates an Omaha hand: must use exactly 2 hole cards and 3 community cards.
+ */
+export function evaluateOmahaHand(holeCards: Card[], communityCards: Card[]): EvaluatedHand {
+  if (holeCards.length < 2 || communityCards.length < 3) {
+    throw new Error(`Omaha requires at least 2 hole cards and 3 community cards`);
+  }
+  const holePairs = combinations(holeCards, 2);
+  const boardTriples = combinations(communityCards, 3);
+  let bestHand: EvaluatedHand | null = null;
+  for (const pair of holePairs) {
+    for (const triple of boardTriples) {
+      const evaluated = evaluate5Cards([...pair, ...triple]);
+      if (!bestHand || compareEvaluatedHands(evaluated, bestHand) > 0) {
+        bestHand = evaluated;
+      }
+    }
+  }
+  return bestHand!;
+}

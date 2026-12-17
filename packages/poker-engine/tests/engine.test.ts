@@ -141,3 +141,48 @@ describe('PokerEngine State Machine & Invariants', () => {
     expect(result!.winners[0].playerId).not.toBe(active);
   });
 });
+
+it('keeps a sitting-out seat funded and skips its blinds and turn until return', () => {
+  const engine = new PokerEngine({ ...DEFAULT_ROOM_CONFIG, startingChips: 1000 });
+  for (const [index, name] of ['Alex', 'Blair', 'Casey'].entries()) {
+    engine.addPlayer(name, name, 'avatar-1', index);
+  }
+  engine.startHand();
+  const actor = engine.getActivePlayerId()!;
+  engine.setSittingOut(actor, true);
+  expect(engine.getActivePlayerId()).toBe(actor);
+  while (engine.isHandInProgress()) engine.handleAction(engine.getActivePlayerId()!, { type: 'fold' });
+  const stack = engine.getPlayer(actor)!.chips;
+
+  engine.startHand();
+  const state = engine.toPublicState(actor);
+  const seat = state.players.find(player => player.id === actor)!;
+  expect(seat.chips).toBe(stack);
+  expect(seat.holeCards).toEqual([]);
+  expect(state.legalActions).toEqual([]);
+  expect([state.smallBlindSeat, state.bigBlindSeat]).not.toContain(seat.seatIndex);
+
+  engine.setSittingOut(actor, false);
+  expect(engine.toPublicState(actor).players.find(player => player.id === actor)?.holeCards).toEqual([]);
+  while (engine.isHandInProgress()) engine.handleAction(engine.getActivePlayerId()!, { type: 'fold' });
+  engine.startHand();
+  expect(engine.toPublicState(actor).players.find(player => player.id === actor)?.holeCards).toHaveLength(2);
+  expect(engine.getPlayers().reduce((sum, player) => sum + (player?.chips ?? 0), 0) + engine.toPublicState(actor).pot).toBe(3000);
+});
+
+it('resizes between hands without renumbering occupied seats', () => {
+  const config = { ...DEFAULT_ROOM_CONFIG, maxPlayers: 6 };
+  const engine = new PokerEngine(config);
+  engine.addPlayer('a', 'Alex', 'avatar-1', 0);
+  engine.addPlayer('b', 'Blair', 'avatar-1', 4);
+  engine.addPlayer('c', 'Casey', 'avatar-1', 5);
+  expect(() => engine.updateConfig({ ...config, maxPlayers: 2 })).toThrow();
+  engine.removePlayer('c');
+  engine.updateConfig({ ...config, maxPlayers: 2 });
+  expect(engine.getPlayer('b')?.seatIndex).toBe(4);
+  expect(() => engine.addPlayer('c', 'Casey', 'avatar-1')).toThrow('Table is full');
+  engine.updateConfig({ ...config, maxPlayers: 10 });
+  expect(engine.addPlayer('c', 'Casey', 'avatar-1', 9).seatIndex).toBe(9);
+  engine.startHand();
+  expect(() => engine.updateConfig(config)).toThrow();
+});

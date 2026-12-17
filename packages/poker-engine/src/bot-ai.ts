@@ -1,5 +1,5 @@
 import type { Card, LegalAction, ActionType, BotPersonality, BotDifficulty } from '@poker/shared';
-import { evaluateHand, HandCategory } from './evaluator.js';
+import { evaluateHand, evaluateOmahaHand, HandCategory } from './evaluator.js';
 
 export interface BotDecisionContext {
   holeCards: Card[];
@@ -92,7 +92,9 @@ export function evaluatePostflopScore(holeCards: Card[], communityCards: Card[])
     return evaluatePreflopScore(holeCards[0], holeCards[1]);
   }
 
-  const evalResult = evaluateHand(allCards);
+  const evalResult = holeCards.length >= 4 && communityCards.length >= 3
+    ? evaluateOmahaHand(holeCards, communityCards)
+    : evaluateHand(allCards);
   let baseScore = 20;
 
   switch (evalResult.category) {

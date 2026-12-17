@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import type { ActionType, RoomConfig } from './types.js';
+import { validateVirtualEconomyConfig } from './currency.js';
 
 export const RoomConfigSchema = z.object({
+  tableName: z.string().trim().max(32).optional(),
+  variant: z.enum(['holdem', 'omaha']).default('holdem'),
   maxPlayers: z.number().int().min(2).max(10).default(8),
   startingChips: z.number().int().min(0).max(100000000).default(100000),
   smallBlind: z.number().int().min(1).max(500000).default(50),
@@ -11,22 +13,27 @@ export const RoomConfigSchema = z.object({
   chatEnabled: z.boolean().default(true),
   reactionsEnabled: z.boolean().default(true),
   voiceEnabled: z.boolean().default(true),
+}).superRefine((config, ctx) => {
+  const result = validateVirtualEconomyConfig(config.startingChips, config.smallBlind, config.bigBlind);
+  if (!result.valid) ctx.addIssue({ code: z.ZodIssueCode.custom, message: result.error });
 });
 
 export const CreateRoomSchema = z.object({
+  clubId: z.uuid().optional(),
+  gameNightId: z.uuid().optional(),
   hostName: z.string().trim().min(1).max(25),
-  avatar: z.string().default('avatar-1'),
+  avatar: z.string().min(1).max(32).default('avatar-1'),
   config: RoomConfigSchema.optional(),
-  buyIn: z.number().int().min(0).optional(),
+  buyIn: z.number().int().min(0).max(100_000_000).optional(),
 });
 
 export const JoinRoomSchema = z.object({
   roomCode: z.string().trim().min(3).max(10).toUpperCase(),
   playerName: z.string().trim().min(1).max(25),
-  avatar: z.string().default('avatar-1'),
+  avatar: z.string().min(1).max(32).default('avatar-1'),
   sessionToken: z.string().optional(),
   playerId: z.string().optional(),
-  buyIn: z.number().int().min(0).optional(),
+  buyIn: z.number().int().min(0).max(100_000_000).optional(),
 });
 
 export const LeaveRoomSchema = z.object({
@@ -44,9 +51,10 @@ export const StartGameSchema = z.object({
 
 export const GameActionSchema = z.object({
   roomCode: z.string().trim().toUpperCase(),
-  actionId: z.string().min(1),
+  actionId: z.string().min(1).max(128),
+  revision: z.number().int().nonnegative().optional(),
   type: z.enum(['fold', 'check', 'call', 'bet', 'raise', 'all-in'] as const),
-  amount: z.number().int().min(0).optional(),
+  amount: z.number().int().min(0).max(100_000_000).optional(),
 });
 
 export const ChatMessageSchema = z.object({
@@ -77,7 +85,7 @@ export const AddBotSchema = z.object({
   roomCode: z.string().trim().toUpperCase(),
   personality: z.enum(['shark', 'aggressive', 'passive', 'balanced']).optional(),
   difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
-  name: z.string().optional(),
+  name: z.string().trim().min(1).max(25).optional(),
 });
 
 export const RemoveBotSchema = z.object({

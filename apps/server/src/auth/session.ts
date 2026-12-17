@@ -1,5 +1,13 @@
-import crypto from 'node:crypto';
-import { saveSession, getSession, getSessionByPlayerId, type PlayerSessionRecord } from '../db/database.js';
+import { randomUUID } from 'node:crypto';
+import { saveSession, getSession, renewGuestSession } from '../db/database.js';
+
+export const GUEST_IDLE_WINDOW = 7 * 24 * 60 * 60 * 1000;
+
+export class GuestAuthError extends Error {
+  constructor(readonly code: 'SESSION_INACTIVE' | 'SESSION_EXPIRED') {
+    super(code === 'SESSION_INACTIVE' ? 'Restore your guest profile to continue.' : 'This guest credential is invalid or revoked.');
+  }
+}
 
 export interface AuthenticatedPlayer {
   playerId: string;
@@ -8,57 +16,30 @@ export interface AuthenticatedPlayer {
   avatar: string;
 }
 
+export function guestIsInactive(lastActiveAt: number, now = Date.now()) {
+  return now - Number(lastActiveAt) >= GUEST_IDLE_WINDOW;
+}
+
 export function authenticateSession(
   sessionToken?: string,
   providedName?: string,
   providedAvatar?: string,
-  providedPlayerId?: string
+  options: { activeSeat?: (playerId: string) => boolean; foreground?: boolean; recovery?: string } = {},
 ): AuthenticatedPlayer {
-  if (sessionToken) {
-    const existing = getSession(sessionToken);
-    if (existing) {
-      // Update name/avatar if explicitly provided
-      const name = providedName?.trim() || existing.display_name;
-      const avatar = providedAvatar || existing.avatar;
-      saveSession(existing.session_token, existing.player_id, name, avatar);
-      return {
-        playerId: existing.player_id,
-        sessionToken: existing.session_token,
-        name,
-        avatar,
-      };
-    }
+  const existing = sessionToken ? getSession(sessionToken) : null;
+  if ((sessionToken && !existing) || (options.recovery && !existing)) throw new GuestAuthError('SESSION_EXPIRED');
+
+  let token = sessionToken ?? randomUUID();
+  const inactive = existing && guestIsInactive(existing.last_active_at);
+
+  const playerId = existing?.player_id ?? randomUUID();
+  const name = (!options.recovery && providedName?.trim()) || existing?.display_name || 'Player';
+  const avatar = (!options.recovery && providedAvatar) || existing?.avatar || 'avatar-1';
+  if (options.recovery) {
+    token = options.recovery;
+    if (token === sessionToken || !renewGuestSession(sessionToken!, token)) throw new GuestAuthError('SESSION_EXPIRED');
+  } else if (!existing || inactive || options.foreground !== false || providedName || providedAvatar) {
+    saveSession(token, playerId, name, avatar);
   }
-
-  // Also check if we can restore the player's existing identity by playerId
-  if (providedPlayerId) {
-    const byPlayerId = getSessionByPlayerId(providedPlayerId);
-    if (byPlayerId) {
-      const name = providedName?.trim() || byPlayerId.display_name;
-      const avatar = providedAvatar || byPlayerId.avatar;
-      const token = sessionToken || byPlayerId.session_token;
-      saveSession(token, byPlayerId.player_id, name, avatar);
-      return {
-        playerId: byPlayerId.player_id,
-        sessionToken: token,
-        name,
-        avatar,
-      };
-    }
-  }
-
-  // Create session preserving providedPlayerId if provided
-  const newSessionToken = sessionToken || crypto.randomUUID();
-  const newPlayerId = providedPlayerId || crypto.randomUUID();
-  const name = providedName?.trim() || 'Player';
-  const avatar = providedAvatar || 'avatar-1';
-
-  saveSession(newSessionToken, newPlayerId, name, avatar);
-
-  return {
-    playerId: newPlayerId,
-    sessionToken: newSessionToken,
-    name,
-    avatar,
-  };
+  return { playerId, sessionToken: token, name, avatar };
 }
