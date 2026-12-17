@@ -27,7 +27,7 @@
 .felt-reveal { position: absolute; left: 50%; top: calc(100% + 2px); translate: -50% 0; display: flex; z-index: 2; gap: 3px; }
 .felt-reveal .play-card { width: 40px; height: 56px; }
 .felt-reveal .play-card-index { font-size: clamp(13px, 38cqw, 16px); }
-.felt-board { grid-area: 2 / 2 / 4 / 5; padding-top: 24px; display: grid; justify-items: center; gap: 9px; text-align: center; min-width: 0; }
+.felt-board { position: relative; z-index: 2; grid-area: 2 / 2 / 4 / 5; padding-top: 24px; display: grid; justify-items: center; gap: 9px; text-align: center; min-width: 0; }
 .felt-street { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 5px 11px; color: #e5eee6; }
 .felt-street strong { color: #eed7a7; font-weight: 750; }
 .felt-community { display: grid; width: min(100%, 374px); grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
@@ -332,27 +332,6 @@
   .play-card { transition: none !important; }
 }
 
-/* ── Physical Chip Presentation ── */
-.chip-stack {
-  display: inline-flex;
-  align-items: center;
-  position: relative;
-  vertical-align: middle;
-  margin-right: 4px;
-}
-.chip-stack-sm { width: 10px; height: 10px; margin-right: 3px; }
-.chip-stack-md { width: 16px; height: 16px; }
-.chip-disc {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f0d497 0%, #c89b3c 65%, #8a661e 100%);
-  border: 1.5px dashed #fff7dc;
-  box-shadow: 0 1px 0 #1b160c;
-  transform: translateY(calc(var(--chip-i, 0) * -2px));
-}
 .felt-bet-pill {
   display: inline-flex;
   align-items: center;
@@ -448,6 +427,5 @@
 }
 
 @media (max-width: 380px) {
-  .felt-seat .chip-stack { display: none; }
   .felt-bet-pill { padding: 0; border: 0; background: none; }
 }

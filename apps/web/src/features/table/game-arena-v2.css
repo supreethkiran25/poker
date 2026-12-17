@@ -95,24 +95,33 @@
 }
 
 .v2-chips {
-  display: inline-flex;
-  align-items: center;
+  --chip-width: 28px;
+  display: inline-block;
   position: relative;
   vertical-align: middle;
+  flex: none;
+  width: var(--chip-width);
+  height: calc(var(--chip-width) * .8);
 }
-.v2-chips-sm { width: 11px; height: 11px; }
-.v2-chips-md { width: 16px; height: 16px; }
-.v2-chip-disc {
+.v2-nameplate .v2-chips { --chip-width: 22px; }
+.v2-chips-md { --chip-width: 38px; }
+.v2-chips[data-wide="true"] { width: calc(var(--chip-width) * 1.78); }
+.v2-chips img {
   position: absolute;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: var(--chip-c, #eab308);
-  border: 1.5px dashed rgba(255, 255, 255, 0.85);
-  box-shadow: 0 1px 0 #1b160c;
-  transform: translateY(calc(var(--chip-i, 0) * -2px));
+  top: 56%;
+  left: 50%;
+  width: var(--chip-width);
+  max-width: none;
+  pointer-events: none;
 }
+.v2-side-pots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px 8px;
+  font-size: .75rem;
+}
+.v2-side-pots span { white-space: nowrap; }
 
 .v2-seat {
   display: grid;
@@ -345,28 +354,6 @@
   filter: saturate(0.12) brightness(0.75) contrast(1.1) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.7));
 }
 
-/* ── Event-Driven Chip Transfer Animations ── */
-@keyframes v2ChipCommit {
-  from { opacity: 0; transform: translateY(8px) scale(0.85); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes v2ChipSettle {
-  0% { opacity: 0; transform: translateY(-10px) scale(0.9); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-.v2-action-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  animation: v2ChipCommit 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.v2-action-pill[data-winner="true"] {
-  animation: v2ChipSettle 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .v2-action-pill, .v2-action-pill[data-winner="true"] { animation: none !important; }
-}
-
 /* ── Dimensional Chair & Bot Distinction ── */
 .v2-chair {
   position: absolute;
@@ -396,6 +383,6 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 4;
+  z-index: 1;
   pointer-events: none;
 }

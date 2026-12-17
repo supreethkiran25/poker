@@ -122,7 +122,7 @@ export function PokerTable({
       </div>
     </header>
     {typeof localStorage !== 'undefined' && localStorage.getItem('poker_legacy_arena') === 'true' ? (
-      <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
+      <TableArena roomCode={roomState.code} game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
     ) : (
       <GameArenaV2 roomCode={roomState.code} game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
     )}

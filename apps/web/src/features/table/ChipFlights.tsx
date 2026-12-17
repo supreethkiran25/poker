@@ -1,32 +1,17 @@
 import { useEffect, useRef } from 'react';
+import { soundManager } from '../../audio/sound-manager.js';
+import { chipLayout, chipSpriteSources } from './chipArtwork.js';
 import { subscribeToChips, type ChipCue } from './chipPresentation.js';
 
-type Flight = ChipCue & { start: number; duration: number };
 type Point = { x: number; y: number };
-
-function drawStack(ctx: CanvasRenderingContext2D, x: number, y: number, amount: number, radius: number) {
-  const count = Math.min(5, 1 + Math.floor(Math.log10(amount)));
-  const color = amount >= 1000 ? '#773f93' : amount >= 100 ? '#226f63' : '#a74439';
-  for (let i = 0; i < count; i++) {
-    const top = y - i * radius * 0.29;
-    ctx.fillStyle = '#231b17';
-    ctx.beginPath();
-    ctx.ellipse(x, top + radius * 0.27, radius, radius * 0.49, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.strokeStyle = '#eed4a5';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(x, top, radius, radius * 0.49, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([2, 2]);
-    ctx.beginPath();
-    ctx.ellipse(x, top, radius * 0.72, radius * 0.34, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-}
+type Flight = ChipCue & {
+  start: number;
+  duration: number;
+  from: Point;
+  to: Point;
+  artwork: ReturnType<typeof chipLayout>;
+  started: boolean;
+};
 
 export function ChipFlights({ room }: { room: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -35,69 +20,106 @@ export function ChipFlights({ room }: { room: string }) {
     const stage = canvas?.parentElement;
     const context = canvas?.getContext('2d');
     if (!canvas || !stage || !context) return;
+    const sprites = new Map(chipSpriteSources.map(src => {
+      const image = new Image();
+      image.src = src;
+      return [src, image];
+    }));
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let flights: Flight[] = [];
     let frame = 0;
     let hand: number | undefined;
     let batchEnd = 0;
 
-    function reset() {
+    const reset = () => {
       cancelAnimationFrame(frame);
       frame = 0;
       flights = [];
       batchEnd = 0;
-      context?.clearRect(0, 0, canvas!.width, canvas!.height);
-    }
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    };
 
-    function draw(now: number) {
+    const draw = (now: number) => {
       frame = 0;
-      const area = stage!.getBoundingClientRect();
+      const area = stage.getBoundingClientRect();
       const scale = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.round(area.width * scale);
       const height = Math.round(area.height * scale);
-      if (canvas!.width !== width) canvas!.width = width;
-      if (canvas!.height !== height) canvas!.height = height;
-      const ctx = context!;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.clearRect(0, 0, area.width, area.height);
-      flights = flights.filter(flight => now < flight.start + flight.duration);
-      const potRect = stage!.querySelector('[data-chip-pot]')?.getBoundingClientRect();
-      if (potRect) {
-        const pot = {
-          x: potRect.left - area.left + potRect.width / 2,
-          y: potRect.top - area.top + potRect.height / 2,
-        };
-        const seats = Array.from(stage!.querySelectorAll<HTMLElement>('[data-chip-seat]'));
-        for (const flight of flights) {
-          if (now < flight.start) continue;
-          const anchor = seats.find(seat => seat.dataset.chipSeat === flight.playerId)?.getBoundingClientRect();
-          if (!anchor) continue;
-          const seat = { x: anchor.left - area.left + anchor.width / 2, y: anchor.top - area.top + anchor.height / 2 };
-          const bet: Point = { x: seat.x * 0.73 + pot.x * 0.27, y: seat.y * 0.73 + pot.y * 0.27 };
-          const from = flight.kind === 'award' ? pot : flight.kind === 'collect' ? bet : seat;
-          const to = flight.kind === 'award' ? seat : flight.kind === 'collect' ? pot : bet;
-          const progress = (now - flight.start) / flight.duration;
-          const eased = progress * progress * (3 - 2 * progress);
-          drawStack(ctx, from.x + (to.x - from.x) * eased,
-            from.y + (to.y - from.y) * eased - Math.sin(progress * Math.PI) * 20,
-            flight.amount, area.width < 500 ? 7 : 10);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, area.width, area.height);
+      flights = flights.filter(flight => {
+        const progress = (now - flight.start) / flight.duration;
+        if (progress < 0) return true;
+        if (progress >= 1) {
+          if (flight.started) soundManager.playChipSlide(true);
+          return false;
         }
-      }
+        if (!flight.started) {
+          soundManager.playChipSlide(false);
+          flight.started = true;
+        }
+        const ease = progress * progress * (3 - 2 * progress);
+        const x = (flight.from.x + (flight.to.x - flight.from.x) * ease) * area.width;
+        const y = (flight.from.y + (flight.to.y - flight.from.y) * ease) * area.height;
+        const chipWidth = flight.kind === 'wager' ? 28 : 38;
+        const chipHeight = chipWidth * 200 / 256;
+        for (const chip of flight.artwork) {
+          const sprite = sprites.get(chip.src);
+          if (sprite?.complete && sprite.naturalWidth) {
+            context.drawImage(sprite, x + (chip.x - .5) * chipWidth,
+              y + (chip.y - .5) * chipHeight, chipWidth, chipHeight);
+          }
+        }
+        return true;
+      });
       if (flights.length) frame = requestAnimationFrame(draw);
-    }
+    };
 
     const unsubscribe = subscribeToChips(room, (cues, nextHand) => {
       if (nextHand !== hand) reset();
       hand = nextHand;
-      if (motion.matches || document.hidden) return;
-      const now = performance.now();
-      let start = Math.max(now, batchEnd);
+      if (document.hidden) return;
+      if (motion.matches || localStorage.getItem('poker_animations_enabled') === 'false') {
+        if (cues.length) soundManager.playChipSlide(true);
+        return;
+      }
+      const area = stage.getBoundingClientRect();
+      const locate = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          x: (rect.left + rect.width / 2 - area.left) / area.width,
+          y: (rect.top + rect.height / 2 - area.top) / area.height,
+        };
+      };
+      const potAnchor = stage.querySelector('[data-chip-pot]');
+      if (!potAnchor || !area.width || !area.height) return;
+      const pot = locate(potAnchor.querySelector('.v2-chips') ?? potAnchor);
+      const seats = Array.from(stage.querySelectorAll<HTMLElement>('[data-chip-seat]'));
+      let start = Math.max(performance.now(), batchEnd);
       for (const kind of ['wager', 'collect', 'award'] as const) {
-        const group = cues.filter(cue => cue.kind === kind);
-        if (!group.length) continue;
-        const duration = kind === 'award' ? 360 : 240;
-        flights.push(...group.map(cue => ({ ...cue, start, duration })));
-        start += duration;
+        const nextFlights = cues.filter(cue => cue.kind === kind).flatMap((cue, index): Flight[] => {
+          const seatNode = seats.find(seat => seat.dataset.chipSeat === cue.playerId);
+          if (!seatNode) return [];
+          const seat = locate(seatNode.querySelector('[data-chip-balance] .v2-chips') ?? seatNode);
+          const wagerAnchor = seatNode.querySelector('[data-chip-wager] .v2-chips');
+          const bet = wagerAnchor ? locate(wagerAnchor) : {
+            x: seat.x * .86 + pot.x * .14,
+            y: seat.y * .86 + pot.y * .14,
+          };
+          const from = kind === 'award' ? pot : kind === 'collect' ? bet : seat;
+          const to = kind === 'award' ? seat : kind === 'collect' ? pot : bet;
+          const distance = Math.hypot((from.x - to.x) * area.width, (from.y - to.y) * area.height);
+          const duration = kind === 'wager' ? Math.min(450, 300 + distance * .5) : Math.min(770, 450 + distance * .55);
+          return [{ ...cue, from, to, artwork: chipLayout(cue.amount, kind !== 'wager'),
+            start: start + index * 38, duration, started: false }];
+        });
+        if (nextFlights.length) {
+          flights.push(...nextFlights);
+          start = Math.max(...nextFlights.map(flight => flight.start + flight.duration));
+        }
       }
       batchEnd = start;
       if (flights.length && !frame) frame = requestAnimationFrame(draw);
@@ -111,5 +133,6 @@ export function ChipFlights({ room }: { room: string }) {
       motion.removeEventListener('change', reset);
     };
   }, [room]);
+
   return <canvas ref={ref} className="v2-chip-flights" aria-hidden="true" />;
 }

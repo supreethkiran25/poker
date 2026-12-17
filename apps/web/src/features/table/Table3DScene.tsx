@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import type { GamePublicState } from '@poker/shared';
 
 const FELT_COLORS: Record<string, { felt: number; rail: number; trim: number }> = {
   classic: { felt: 0x164a38, rail: 0x261d17, trim: 0xb89658 },
@@ -9,9 +8,8 @@ const FELT_COLORS: Record<string, { felt: number; rail: number; trim: number }> 
   charcoal: { felt: 0x23272a, rail: 0x16181a, trim: 0x8a939e },
 };
 
-export function Table3DScene({ game, feltTheme = 'classic' }: { game: GamePublicState; feltTheme?: string }) {
+export function Table3DScene({ feltTheme = 'classic' }: { feltTheme?: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const potGroupRef = useRef<THREE.Group | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -94,12 +92,6 @@ export function Table3DScene({ game, feltTheme = 'classic' }: { game: GamePublic
     trim.position.y = 0.1;
     tableGroup.add(trim);
 
-    // Central 3D chip pot group
-    const potGroup = new THREE.Group();
-    potGroup.position.set(0, 0.11, 0.25);
-    scene.add(potGroup);
-    potGroupRef.current = potGroup;
-
     let rafId = 0;
     const renderScene = () => {
       renderer.render(scene, camera);
@@ -126,31 +118,6 @@ export function Table3DScene({ game, feltTheme = 'classic' }: { game: GamePublic
       }
     };
   }, [feltTheme]);
-
-  // Update 3D chip stacks in pot when game.pot changes
-  useEffect(() => {
-    const potGroup = potGroupRef.current;
-    if (!potGroup) return;
-    while (potGroup.children.length > 0) {
-      potGroup.remove(potGroup.children[0]);
-    }
-    if (game.pot <= 0) return;
-
-    const stackCount = game.pot >= 1000 ? 4 : game.pot >= 300 ? 3 : game.pot >= 100 ? 2 : 1;
-    const chipColors = [0xeab308, 0xdc2626, 0x10b981, 0xf8fafc];
-    const chipGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.032, 20);
-
-    for (let s = 0; s < stackCount; s++) {
-      const chipsInStack = Math.min(6, 2 + Math.floor(game.pot / (150 * (s + 1))));
-      const mat = new THREE.MeshStandardMaterial({ color: chipColors[s % chipColors.length], roughness: 0.35, metalness: 0.25 });
-      for (let c = 0; c < chipsInStack; c++) {
-        const chip = new THREE.Mesh(chipGeo, mat);
-        chip.position.set((s - (stackCount - 1) / 2) * 0.32, c * 0.034, (s % 2) * 0.12);
-        chip.castShadow = true;
-        potGroup.add(chip);
-      }
-    }
-  }, [game.pot]);
 
   return (
     <div

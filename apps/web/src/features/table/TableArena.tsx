@@ -7,6 +7,8 @@ import { mobileSeatLayout } from './mobileSeats.js';
 import { TurnCountdown } from './TurnCountdown.js';
 import { Table3DScene } from './Table3DScene.js';
 import { TableCanvas } from './TableCanvas.js';
+import { PhysicalChipStack } from './PhysicalChipStack.js';
+import { ChipFlights } from './ChipFlights.js';
 import './table.css';
 
 const streetNames: Record<GamePublicState['phase'], string> = {
@@ -21,18 +23,6 @@ function includesCard(cards: Card[], target: Card) {
   return cards.some(card => card.suit === target.suit && card.rank === target.rank);
 }
 
-function ChipStack({ amount, size = 'sm' }: { amount: number; size?: 'sm' | 'md' }) {
-  if (amount <= 0) return null;
-  const count = amount >= 1000 ? 3 : amount >= 200 ? 2 : 1;
-  return (
-    <span className={`chip-stack chip-stack-${size}`} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <span key={i} className="chip-disc" style={{ '--chip-i': i } as CSSProperties} />
-      ))}
-    </span>
-  );
-}
-
 function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
   player: PlayerPublicState; game: GamePublicState; local?: boolean; talking: boolean; locallyMuted?: boolean; onInspect?: () => void;
 }) {
@@ -45,11 +35,11 @@ function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
   const SeatElement = onInspect ? 'button' : 'div';
   return <SeatElement type={onInspect ? 'button' : undefined} onClick={onInspect}
     aria-label={onInspect ? `Player details for ${local ? 'you' : player.name}` : undefined}
-    className="felt-seat" data-turn={isTurn} data-local={Boolean(local)} data-winner={Boolean(winner)}
+    className="felt-seat" data-chip-seat={player.id} data-turn={isTurn} data-local={Boolean(local)} data-winner={Boolean(winner)}
     data-disconnected={!isConnected} data-sitting-out={player.sittingOut} data-folded={hasFolded}>
     <span className="felt-seat-line">
       <span className="felt-avatar" data-speaking={talking} aria-hidden="true">{player.isBot ? <Bot size={15}/> : avatar}</span>
-      <span className="felt-name" title={player.name}>{local ? 'You' : player.name}<small><ChipStack amount={player.chips} size="sm" />{formatChips(player.chips)}</small></span>
+      <span className="felt-name" title={player.name}>{local ? 'You' : player.name}<small data-chip-balance><PhysicalChipStack amount={player.chips} size="sm" />{formatChips(player.chips)}</small></span>
       {!isConnected && <span aria-label="Disconnected"><WifiOff size={13}/></span>}
       {locallyMuted && <span aria-label="Voice muted" title="Voice muted"><VolumeX size={13}/></span>}
       {talking && <span className="voice-sr-only">Speaking</span>}
@@ -57,15 +47,15 @@ function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
     <span className="felt-seat-detail">
       {seatIndex === game.dealerSeat && <abbr title="Dealer" aria-label="Dealer">D</abbr>}
       {blind && <abbr title={blind === 'BB' ? 'Big blind' : 'Small blind'}>{blind}</abbr>}
-      {winner && <strong className="felt-winner-label">+{formatChips(winner.amount)}</strong>}
+      {winner && <strong className="felt-winner-label"><PhysicalChipStack amount={winner.amount} />+{formatChips(winner.amount)}</strong>}
       {action && <span>{action}</span>}
-      {currentBet > 0 && <span className="felt-bet-pill" title="Committed chips"><ChipStack amount={currentBet} size="sm" />{formatChips(currentBet)}</span>}
+      {currentBet > 0 && <span className="felt-bet-pill" data-chip-wager title="Committed chips"><PhysicalChipStack amount={currentBet} size="sm" />{formatChips(currentBet)}</span>}
     </span>
   </SeatElement>;
 }
 
-export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, mobile, onInspect }: {
-  game: GamePublicState; myPlayerId: string; speakingPeers: Record<string, boolean>; mutedPeers?: Record<string, boolean>; mobile?: boolean; onInspect?: (player: PlayerPublicState) => void;
+export function TableArena({ game, roomCode, myPlayerId, speakingPeers, mutedPeers = {}, mobile, onInspect }: {
+  game: GamePublicState; roomCode: string; myPlayerId: string; speakingPeers: Record<string, boolean>; mutedPeers?: Record<string, boolean>; mobile?: boolean; onInspect?: (player: PlayerPublicState) => void;
 }) {
   const me = game.players.find(player => player.id === myPlayerId);
   const ordered = game.players.filter(player => player.id !== myPlayerId)
@@ -102,7 +92,8 @@ export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, m
 
   return <main className="felt-arena" aria-label="Poker table">
     <div className="felt-layout" data-seat-count={occupiedSlots.length + 1}>
-      {mobile ? <TableCanvas game={game} /> : <Table3DScene game={game} />}
+      <ChipFlights room={roomCode} />
+      {mobile ? <TableCanvas game={game} /> : <Table3DScene />}
       <div className="felt-surface" aria-hidden="true" style={{ opacity: 0 }}><div/></div>
       <div className="felt-opponents" aria-label="Opponents">
         {ordered.map((player, i) => {
@@ -123,11 +114,11 @@ export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, m
         })}
       </div>
       <div className="felt-board">
-        <div className="felt-street">
+        <div className="felt-street" data-chip-pot>
           <span>{streetNames[game.phase]}</span>
-          {game.pot > 0 && <ChipStack amount={game.pot} size="md" />}
+          {game.pot > 0 && <PhysicalChipStack amount={game.pot} size="md" />}
           <strong>{complete && winners.length ? `${formatChips(winners.reduce((total, winner) => total + winner.amount, 0))} awarded` : `${formatChips(game.pot)} pot`}</strong>
-          {game.sidePots.length > 0 && <span className="felt-side-pots">{game.sidePots.map((sp, idx) => <span key={idx} className="felt-side-pot">Side {idx + 1}: {formatChips(sp.amount)}</span>)}</span>}
+          {game.sidePots.length > 0 && <span className="felt-side-pots">{game.sidePots.map((sp, idx) => <span key={idx} className="felt-side-pot"><PhysicalChipStack amount={sp.amount} /> Side {idx + 1}: {formatChips(sp.amount)}</span>)}</span>}
         </div>
         <div className="felt-community" aria-label="Community cards">
           {Array.from({ length: 5 }, (_, i) => {

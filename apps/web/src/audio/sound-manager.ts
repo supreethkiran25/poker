@@ -269,6 +269,13 @@ class SoundManager {
   /**
    * General chip sound (backward compatibility for clicks and interactions)
    */
+  public playChipSlide(settled: boolean): void {
+    if (!this.canPlay(settled ? 'chipArrival' : 'chipDeparture', 95)) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    this.synthesizeChipClick(ctx, ctx.currentTime, settled ? .9 : .73, settled ? .09 : .055);
+  }
+
   public playChips(): void {
     this.playCallChips();
   }

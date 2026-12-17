@@ -3,6 +3,7 @@ import { VolumeX, WifiOff } from 'lucide-react';
 import { formatChips, type Card, type GamePublicState, type PlayerPublicState } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
 import { TurnCountdown } from './TurnCountdown.js';
+import { PhysicalChipStack } from './PhysicalChipStack.js';
 import { ChipFlights } from './ChipFlights.js';
 import './game-arena-v2.css';
 
@@ -19,23 +20,6 @@ const streetNames: Record<GamePublicState['phase'], string> = {
 };
 
 const AVATAR_COLORS = ['#c84b31', '#2d6a4f', '#3b82f6', '#9333ea', '#d97706', '#0d9488'];
-
-function PhysicalChipStack({ amount, size = 'sm' }: { amount: number; size?: 'sm' | 'md' }) {
-  if (amount <= 0) return null;
-  const count = amount >= 1000 ? 4 : amount >= 300 ? 3 : amount >= 100 ? 2 : 1;
-  const colors = ['#eab308', '#dc2626', '#10b981', '#f8fafc'];
-  return (
-    <span className={`v2-chips v2-chips-${size}`} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          className="v2-chip-disc"
-          style={{ '--chip-i': i, '--chip-c': colors[i % colors.length] } as CSSProperties}
-        />
-      ))}
-    </span>
-  );
-}
 
 function getOpponentCoord(index: number, total: number, mobile?: boolean): { left: string; top: string } {
   if (total === 1) return { left: '50%', top: '10%' };
@@ -124,13 +108,13 @@ function V2Seat({
         {!isConnected && <span className="v2-status-icon"><WifiOff size={11} /></span>}
         {locallyMuted && <span className="v2-status-icon"><VolumeX size={11} /></span>}
       </div>
-      <div className="v2-nameplate">
+      <div className="v2-nameplate" data-chip-balance>
         <PhysicalChipStack amount={player.chips} size="sm" />
         <span className="v2-player-name">{local ? 'You' : player.name}</span>
         <span className="v2-player-chips">{formatChips(player.chips)}</span>
       </div>
       {(action || winner || currentBet > 0) && (
-        <div className="v2-action-pill" data-winner={Boolean(winner)}>
+        <div className="v2-action-pill" data-chip-wager={currentBet > 0 && !winner ? true : undefined} data-winner={Boolean(winner)}>
           {currentBet > 0 && !winner && <PhysicalChipStack amount={currentBet} size="sm" />}
           {winner ? (
             <>
@@ -247,7 +231,7 @@ export function GameArenaV2({
         {/* Center Board & Pot */}
         <div className="v2-board">
           <div className="v2-pot-badge" data-chip-pot>
-            <PhysicalChipStack amount={game.pot} size="md" />
+            <PhysicalChipStack amount={complete ? winners.reduce((sum, winner) => sum + winner.amount, 0) : game.pot} size="md" multipleStacks />
             <span>{streetNames[game.phase]}</span>
             <strong>
               {complete && winners.length
@@ -255,6 +239,13 @@ export function GameArenaV2({
                 : `${formatChips(game.pot)} pot`}
             </strong>
           </div>
+          {!complete && game.sidePots.slice(1).length > 0 && (
+            <div className="v2-side-pots" aria-label="Side pots">
+              {game.sidePots.slice(1).map((pot, index) => (
+                <span key={index}><PhysicalChipStack amount={pot.amount} /> Side {index + 1} · {formatChips(pot.amount)}</span>
+              ))}
+            </div>
+          )}
           <div className="v2-community" aria-label="Community cards">
             {Array.from({ length: 5 }, (_, i) => {
               const card = game.communityCards[i];

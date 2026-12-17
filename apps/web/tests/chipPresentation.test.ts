@@ -44,6 +44,24 @@ describe('chip presentation', () => {
     expect(getChipCues(next, next)).toEqual([]);
   });
 
+  it('preserves distinct split-pot payments and their amounts', () => {
+    const next = state([player('a', 1000, 0), player('b', 1000, 0, 'call')], {
+      phase: 'HAND_COMPLETE',
+      lastHandResult: {
+        winners: [
+          { playerId: 'a', amount: 100, handName: 'Straight', winningCards: [] },
+          { playerId: 'b', amount: 100, handName: 'Straight', winningCards: [] },
+        ],
+        potBreakdown: [{ potIndex: 0, amount: 200, winnerIds: ['a', 'b'] }],
+        showdownHands: [], communityCards: [],
+      },
+    });
+    expect(getChipCues(previous, next).filter(cue => cue.kind === 'award')).toEqual([
+      { kind: 'award', playerId: 'a', amount: 100 },
+      { kind: 'award', playerId: 'b', amount: 100 },
+    ]);
+  });
+
   it('delivers each snapshot transition only to its room', () => {
     const received: unknown[] = [];
     const unsubscribe = subscribeToChips('12345', cues => received.push(cues));

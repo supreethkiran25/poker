@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { onboard } from './helpers.js';
 
+test.use({ video: 'on' });
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test.describe(`${viewport.width}px chip presentation`, () => {
     test.use({ viewport });
@@ -8,9 +10,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await page.addInitScript(() => {
         const strokes: number[] = [];
         Object.defineProperty(window, 'chipFlightStrokes', { value: strokes });
-        const original = CanvasRenderingContext2D.prototype.ellipse;
-        CanvasRenderingContext2D.prototype.ellipse = function (...args) {
-          if (this.canvas.classList.contains('v2-chip-flights')) strokes.push(args[0]);
+        const original = CanvasRenderingContext2D.prototype.drawImage;
+        CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+          if (this.canvas.classList.contains('v2-chip-flights')) strokes.push(performance.now());
           return original.apply(this, args);
         };
       });
@@ -24,12 +26,32 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       const allIn = page.getByRole('button', { name: 'All-in', exact: true });
       const observedFrames = () => page.evaluate(() =>
         (window as Window & { chipFlightStrokes?: number[] }).chipFlightStrokes?.length ?? 0);
-      await allIn.click();
-      await page.getByRole("button", { name: /Confirm all-in/ }).click();
-      await expect.poll(observedFrames).toBeGreaterThan(10);
-      await expect(page.getByText('Hand 1 complete', { exact: true })).toBeVisible();
+      const call = page.getByRole('button', { name: /^Call / });
+      if (await call.isVisible()) {
+        await call.click();
+        await expect.poll(observedFrames).toBeGreaterThan(10);
+      }
+      const raise = page.getByRole('button', { name: /^(Raise to|Bet) ◈/ });
+      if (viewport.width < 500) {
+        await page.getByRole('button', { name: /^(Raise|Bet)$/ }).click();
+      }
+      await page.getByRole('button', { name: 'Pot', exact: true }).click();
+      const beforeRaise = await observedFrames();
+      await raise.click();
+      await expect.poll(observedFrames).toBeGreaterThan(beforeRaise + 10);
+      await page.screenshot({ path: testInfo.outputPath('chip-transfer.png') });
+      const complete = page.getByText('Hand 1 complete', { exact: true });
+      await expect(allIn.or(complete)).toBeVisible();
+      if (await allIn.isVisible()) {
+        await allIn.click();
+        await page.getByRole('button', { name: /Confirm all-in/ }).click();
+        await expect.poll(observedFrames).toBeGreaterThan(beforeRaise + 20);
+      }
+      await expect(complete).toBeVisible();
       await expect(arena.locator('[data-winner="true"]').first()).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('showdown.png') });
+      // Keep recording long enough for the collection and award animations at showdown.
+      await page.waitForTimeout(2900);
     });
   });
 }

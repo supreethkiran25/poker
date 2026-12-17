@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { GamePublicState } from '@poker/shared';
 
-interface ChipTween {
+interface DealTween {
   fromX: number;
   fromY: number;
   toX: number;
@@ -19,23 +19,15 @@ const FELT_PALETTES: Record<string, { felt1: string; felt2: string; rail: string
 
 export function TableCanvas({ game, feltTheme = 'classic' }: { game: GamePublicState; feltTheme?: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const tweensRef = useRef<ChipTween[]>([]);
-  const prevPotRef = useRef<number>(game.pot);
+  const tweensRef = useRef<DealTween[]>([]);
   const prevHandRef = useRef<number>(game.handNumber);
 
-  // Trigger chip-to-pot tween when pot increases
+  // Render the existing deal particles when the hand changes.
   useEffect(() => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || localStorage.getItem('poker_animations_enabled') === 'false';
     if (reduced) {
-      prevPotRef.current = game.pot;
       prevHandRef.current = game.handNumber;
       return;
-    }
-    if (game.pot > prevPotRef.current) {
-      tweensRef.current.push(
-        { fromX: 0.5, fromY: 0.82, toX: 0.5, toY: 0.46, progress: 0, color: '#f0d497' },
-        { fromX: 0.46, fromY: 0.8, toX: 0.5, toY: 0.46, progress: 0, color: '#c84b31' },
-      );
     }
     if (game.handNumber !== prevHandRef.current) {
       // Deal burst from top-center to seats
@@ -51,9 +43,8 @@ export function TableCanvas({ game, feltTheme = 'classic' }: { game: GamePublicS
         });
       }
     }
-    prevPotRef.current = game.pot;
     prevHandRef.current = game.handNumber;
-  }, [game.pot, game.handNumber, game.players.length]);
+  }, [game.handNumber, game.players.length]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -123,9 +114,9 @@ export function TableCanvas({ game, feltTheme = 'classic' }: { game: GamePublicS
       ctx.stroke();
       ctx.restore();
 
-      // Active tweens (chips & deal particles)
+      // Active deal particles
       if (tweensRef.current.length > 0) {
-        const next: ChipTween[] = [];
+        const next: DealTween[] = [];
         for (const t of tweensRef.current) {
           t.progress += 0.065;
           if (t.progress < 1) {
@@ -161,7 +152,7 @@ export function TableCanvas({ game, feltTheme = 'classic' }: { game: GamePublicS
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
     };
-  }, [feltTheme, game.pot, game.handNumber]);
+  }, [feltTheme, game.handNumber]);
 
   return (
     <canvas
