@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
+const origin = `http://127.0.0.1:${process.env.POKER_E2E_PORT ?? 4411}`;
 const sizes = [[320,568], [360,640], [360,800], [375,812], [390,844], [393,852], [430,932], [768,1024], [1280,800], [1440,900], [844,390]];
 
 export default defineConfig({
@@ -7,7 +8,7 @@ export default defineConfig({
   timeout: 45000,
   workers: 2,
   reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:4411', trace: 'retain-on-failure' },
+  use: { baseURL: origin, trace: 'retain-on-failure' },
   projects: [
     ...sizes.map(([width, height]) => ({
       name: `chromium-${width}x${height}`,
@@ -24,6 +25,7 @@ export default defineConfig({
     { name: 'sit-out', testMatch: '**/sit-out.spec.ts' },
     { name: 'replay', testMatch: '**/replay.spec.ts', use: { viewport: { width: 390, height: 844 } } },
     { name: 'voice', testMatch: '**/voice.spec.ts' },
+    { name: 'arena-world', testMatch: '**/arena-world.spec.ts', use: { browserName: 'chromium' } },
     { name: 'chip-flights', testMatch: '**/chip-flights.spec.ts' },
     { name: 'mobile-table', testMatch: '**/mobile-table.spec.ts', use: { browserName: 'chromium' } },
     ...(['chromium','firefox','webkit'] as const).map(browserName => ({
@@ -34,7 +36,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node tests/e2e/start-server.mjs',
-    url: 'http://127.0.0.1:4411/health',
+    url: `${origin}/health`,
     reuseExistingServer: false,
     timeout: 15000,
   },

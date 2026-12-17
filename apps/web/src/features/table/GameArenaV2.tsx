@@ -1,9 +1,11 @@
-import { useMemo, useRef, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { VolumeX, WifiOff } from 'lucide-react';
 import { formatChips, type Card, type GamePublicState, type PlayerPublicState } from '@poker/shared';
 import { CardView } from '../../components/CardView.js';
 import { TurnCountdown } from './TurnCountdown.js';
 import { PhysicalChipStack } from './PhysicalChipStack.js';
+import { chipPositions, dealerDeck, localSeat, opponentSeats, type ArenaPoint } from './arenaGeometry.js';
+import { SeatPortrait } from './SeatPortrait.js';
 import { ChipFlights } from './ChipFlights.js';
 import './game-arena-v2.css';
 
@@ -19,45 +21,36 @@ const streetNames: Record<GamePublicState['phase'], string> = {
   NEXT_HAND: 'Next hand',
 };
 
-const AVATAR_COLORS = ['#c84b31', '#2d6a4f', '#3b82f6', '#9333ea', '#d97706', '#0d9488'];
-
-function getOpponentCoord(index: number, total: number, mobile?: boolean): { left: string; top: string } {
-  if (total === 1) return { left: '50%', top: '10%' };
-  if (total === 2) return index === 0 ? { left: '16%', top: '28%' } : { left: '84%', top: '28%' };
-  if (total === 3) {
-    // 4-player table: Left, Top, Right
-    return index === 0
-      ? { left: mobile ? '12%' : '8%', top: '50%' }
-      : index === 1
-      ? { left: '50%', top: '9%' }
-      : { left: mobile ? '88%' : '92%', top: '50%' };
-  }
-  // 5-10 players: distribute clockwise from bottom-left (155deg) to bottom-right (385deg)
-  const startDeg = 155;
-  const endDeg = 385;
-  const deg = startDeg + ((endDeg - startDeg) * index) / Math.max(total - 1, 1);
-  const rad = (deg * Math.PI) / 180;
-  const rx = mobile ? 40 : 43;
-  const ry = mobile ? 36 : 38;
-  return {
-    left: `${50 + Math.cos(rad) * rx}%`,
-    top: `${48 + Math.sin(rad) * ry}%`,
-  };
-}
-
 function includesCard(cards: Card[], target: Card) {
   return cards.some((card) => card.suit === target.suit && card.rank === target.rank);
 }
 
-function PortraitAvatar({ player, talking }: { player: PlayerPublicState; talking: boolean }) {
-  const idx = Number(player.avatar.match(/^avatar-([1-6])$/)?.[1] ?? 1) - 1;
-  const bg = AVATAR_COLORS[idx % AVATAR_COLORS.length];
-  const initials = player.name.slice(0, 2).toUpperCase();
-  return (
-    <span className="v2-portrait" data-speaking={talking} style={{ '--portrait-bg': bg } as CSSProperties} aria-hidden="true">
-      <span className="v2-portrait-initials">{initials}</span>
-    </span>
-  );
+function position([x, y]: ArenaPoint) {
+  return { left: `${x}%`, top: `${y}%` };
+}
+
+function SeatChips({ player, at, local = false, crowded = false }: {
+  player: PlayerPublicState;
+  at: ArenaPoint;
+  local?: boolean;
+  crowded?: boolean;
+}) {
+  const points = chipPositions(at, local, crowded);
+
+  return <div className="v2-seat-chips" data-chip-seat={player.id}>
+    <div className="v2-owned-stack" style={position(points.stack)} data-chip-balance aria-label={`${player.name} balance`}>
+      <PhysicalChipStack amount={player.chips} />
+      <span>{formatChips(player.chips)}</span>
+    </div>
+    <div className="v2-wager-stack" style={position(points.wager)} data-chip-wager>
+      {player.currentBet > 0 && <><PhysicalChipStack amount={player.currentBet} />
+        <span aria-label="Committed chips">{formatChips(player.currentBet)}</span></>}
+    </div>
+  </div>;
+}
+
+function dealOrigin([x, y]: ArenaPoint): CSSProperties {
+  return { '--deal-x': x - dealerDeck[0], '--deal-y': y - dealerDeck[1] } as CSSProperties;
 }
 
 function V2Seat({
@@ -75,7 +68,7 @@ function V2Seat({
   locallyMuted?: boolean;
   onInspect?: () => void;
 }) {
-  const { seatIndex, hasFolded, isAllIn, isConnected, currentBet, isTurn } = player;
+  const { seatIndex, hasFolded, isAllIn, isConnected, isTurn } = player;
   const blind = seatIndex === game.bigBlindSeat ? 'BB' : seatIndex === game.smallBlindSeat ? 'SB' : '';
   const winner = game.phase === 'HAND_COMPLETE' ? game.lastHandResult?.winners.find((w) => w.playerId === player.id) : undefined;
   const action = player.sittingOut
@@ -92,7 +85,6 @@ function V2Seat({
       type={onInspect ? 'button' : undefined}
       onClick={onInspect}
       className="v2-seat"
-      data-chip-seat={player.id}
       data-turn={isTurn}
       data-winner={Boolean(winner)}
       data-folded={hasFolded}
@@ -101,33 +93,18 @@ function V2Seat({
     >
       <div className="v2-seat-avatar-wrap">
         <span className="v2-chair" aria-hidden="true" />
-        <PortraitAvatar player={player} talking={talking} />
-        {player.isBot && <span className="v2-bot-badge" title="Bot">BOT</span>}
-        {seatIndex === game.dealerSeat && <span className="v2-dealer-btn" title="Dealer">D</span>}
-        {blind && <span className="v2-blind-badge">{blind}</span>}
-        {!isConnected && <span className="v2-status-icon"><WifiOff size={11} /></span>}
+        <SeatPortrait player={player} talking={talking} />
+        {!isConnected && <span className="v2-status-icon" aria-label="Disconnected"><WifiOff size={11} /></span>}
         {locallyMuted && <span className="v2-status-icon"><VolumeX size={11} /></span>}
       </div>
-      <div className="v2-nameplate" data-chip-balance>
-        <PhysicalChipStack amount={player.chips} size="sm" />
+      <div className="v2-nameplate">
         <span className="v2-player-name">{local ? 'You' : player.name}</span>
-        <span className="v2-player-chips">{formatChips(player.chips)}</span>
       </div>
-      {(action || winner || currentBet > 0) && (
-        <div className="v2-action-pill" data-chip-wager={currentBet > 0 && !winner ? true : undefined} data-winner={Boolean(winner)}>
-          {currentBet > 0 && !winner && <PhysicalChipStack amount={currentBet} size="sm" />}
-          {winner ? (
-            <>
-              <PhysicalChipStack amount={winner.amount} size="sm" />
-              <span>+{formatChips(winner.amount)}</span>
-            </>
-          ) : currentBet > 0 ? (
-            `${action ? `${action} · ` : ''}${formatChips(currentBet)}`
-          ) : (
-            action
-          )}
-        </div>
-      )}
+      <div className="v2-seat-status">
+        {seatIndex === game.dealerSeat && <abbr title="Dealer">D</abbr>}
+        {blind && <abbr title={blind === 'BB' ? 'Big blind' : 'Small blind'}>{blind}</abbr>}
+        {winner ? <strong>+{formatChips(winner.amount)}</strong> : action && <span>{action}</span>}
+      </div>
     </El>
   );
 }
@@ -158,14 +135,19 @@ export function GameArenaV2({
     [game.players, me?.seatIndex, myPlayerId]
   );
 
-  const seenHandRef = useRef<number>(game.handNumber);
-  const seenBoardRef = useRef<number>(game.communityCards.length);
-  const isNewHand = seenHandRef.current !== game.handNumber;
-  const prevBoardCount = isNewHand ? 0 : seenBoardRef.current;
-  seenHandRef.current = game.handNumber;
-  seenBoardRef.current = game.communityCards.length;
+  const initialHand = useRef(game.handNumber);
+  const initialBoardCount = useRef(game.communityCards.length);
+  const prevBoardCount = initialHand.current === game.handNumber ? initialBoardCount.current : 0;
+  const animateDeal = initialHand.current !== game.handNumber;
 
+
+  const coordinates = opponentSeats(ordered.length, Boolean(mobile));
   const complete = game.phase === 'HAND_COMPLETE';
+  const committed = game.players.reduce((sum, player) => sum + player.currentBet, 0);
+  const collected = complete ? 0 : Math.max(0, game.pot - committed);
+  const [collecting, setCollecting] = useState(false);
+  const visiblePot = useRef(collected);
+  if (!collecting) visiblePot.current = collected;
   const winners = complete ? game.lastHandResult?.winners ?? [] : [];
   const boardWinners = winners.flatMap((w) => w.winningCards);
   const reveals = complete ? game.lastHandResult?.showdownHands ?? [] : [];
@@ -176,13 +158,8 @@ export function GameArenaV2({
 
   return (
     <main className="v2-lounge" aria-label="Poker table" data-renderer="GameArenaV2">
-      {import.meta.env.DEV && (
-        <div style={{ position: 'fixed', top: 64, right: 10, zIndex: 40, fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,0.65)', color: '#5eead4', pointerEvents: 'none' }}>
-          GameArenaV2
-        </div>
-      )}
-      <div className="v2-stage" data-mobile={Boolean(mobile)}>
-        <ChipFlights room={roomCode} />
+      <div className="v2-stage" data-mobile={Boolean(mobile)} data-crowded={ordered.length > 4}>
+        <ChipFlights room={roomCode} onCollectingChange={setCollecting} />
         {/* Perspective 2.5D Poker Table Asset (transparent SVG, zero dark matte) */}
         <div className="v2-table-perspective" aria-hidden="true">
           <img
@@ -192,15 +169,18 @@ export function GameArenaV2({
           />
         </div>
 
+        {ordered.map((player, i) => <SeatChips key={player.id} player={player} at={coordinates[i]} />)}
+        {me && <SeatChips player={me} at={localSeat} local crowded={Boolean(mobile) && ordered.length > 7} />}
+
         {/* Opponents around the table */}
         <div className="v2-opponents" data-count={ordered.length}>
           {ordered.map((player, i) => {
             const reveal = reveals.find((h) => h.playerId === player.id);
             const cards = reveal?.cards ?? player.holeCards.filter((c) => 'hidden' in c);
             const winningCards = winners.find((w) => w.playerId === player.id)?.winningCards ?? [];
-            const coord = getOpponentCoord(i, ordered.length, mobile);
+            const coord = coordinates[i];
             return (
-              <div key={player.id} className="v2-opponent-slot" style={{ left: coord.left, top: coord.top }}>
+              <div key={player.id} className="v2-opponent-slot" data-seat-index={player.seatIndex} style={{ ...position(coord), ...dealOrigin(coord) }}>
                 <V2Seat
                   player={player}
                   game={game}
@@ -209,7 +189,7 @@ export function GameArenaV2({
                   onInspect={onInspect && (() => onInspect(player))}
                 />
                 {cards.length > 0 && (
-                  <div className="v2-opponent-cards">
+                  <div className="v2-opponent-cards" data-revealed={Boolean(reveal)} data-dealing={animateDeal} data-folded={player.hasFolded}>
                     {cards.map((card, idx) => (
                       <CardView
                         key={`${game.handNumber}-${player.id}-${idx}-${reveal ? 'r' : 'h'}`}
@@ -217,7 +197,7 @@ export function GameArenaV2({
                         size="xs"
                         isDimmed={player.hasFolded}
                         isHighlighted={!('hidden' in card) && includesCard(winningCards, card)}
-                        animate={reveal ? 'showdown' : isNewHand ? 'deal' : undefined}
+                        animate={reveal ? 'showdown' : animateDeal ? 'deal' : undefined}
                         dealDelayMs={reveal ? idx * 50 : (i * 2 + idx) * 45}
                       />
                     ))}
@@ -228,10 +208,12 @@ export function GameArenaV2({
           })}
         </div>
 
-        {/* Center Board & Pot */}
+        <div className="v2-dealer-deck" style={position(dealerDeck)} aria-hidden="true" />
+        <div className="v2-center-stack" data-chip-pot aria-hidden="true">
+          <PhysicalChipStack amount={visiblePot.current} size="md" multipleStacks spread />
+        </div>
         <div className="v2-board">
-          <div className="v2-pot-badge" data-chip-pot>
-            <PhysicalChipStack amount={complete ? winners.reduce((sum, winner) => sum + winner.amount, 0) : game.pot} size="md" multipleStacks />
+          <div className="v2-pot-badge">
             <span>{streetNames[game.phase]}</span>
             <strong>
               {complete && winners.length
@@ -246,7 +228,7 @@ export function GameArenaV2({
               ))}
             </div>
           )}
-          <div className="v2-community" aria-label="Community cards">
+          <div className="v2-community" style={dealOrigin([50, 55])} aria-label="Community cards">
             {Array.from({ length: 5 }, (_, i) => {
               const card = game.communityCards[i];
               const isNew = Boolean(card) && i >= prevBoardCount;
@@ -257,7 +239,7 @@ export function GameArenaV2({
                   size={mobile ? 'xs' : 'sm'}
                   isHighlighted={includesCard(boardWinners, card)}
                   animate={isNew ? 'reveal' : undefined}
-                  dealDelayMs={isNew && i < 3 ? i * 75 : 0}
+                  dealDelayMs={isNew ? 180 + (i < 3 ? i * 65 : 0) : 0}
                 />
               ) : (
                 <span key={i} className="v2-card-slot" aria-hidden="true" />
@@ -277,7 +259,7 @@ export function GameArenaV2({
         {/* Local Player */}
         {me && (
           <section className="v2-local" aria-label="Your hand">
-            <div className="v2-local-cards">
+            <div className="v2-local-cards" style={dealOrigin(localSeat)} data-dealing={animateDeal} data-folded={me.hasFolded}>
               {(!me.hasFolded || foldedVisible) &&
                 me.holeCards.map((card, i) => (
                   <CardView
@@ -286,7 +268,7 @@ export function GameArenaV2({
                     size={mobile ? 'sm' : 'md'}
                     isDimmed={me.hasFolded}
                     isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)}
-                    animate={isNewHand ? 'deal' : undefined}
+                    animate={animateDeal ? 'deal' : undefined}
                     dealDelayMs={i * 70}
                   />
                 ))}

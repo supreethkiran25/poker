@@ -1,3 +1,4 @@
+import { chipLayout } from '../src/features/table/chipArtwork.js';
 import { describe, expect, it } from 'vitest';
 import type { GamePublicState, PlayerPublicState } from '@poker/shared';
 import { getChipCues, presentChips, subscribeToChips } from '../src/features/table/chipPresentation.js';
@@ -71,5 +72,26 @@ describe('chip presentation', () => {
     unsubscribe();
     presentChips('12345', previous, next);
     expect(received).toEqual([[{ kind: 'wager', playerId: 'b', amount: 150 }]]);
+  });
+});
+
+describe('physical pot artwork', () => {
+  it('breaks up equal ceramics into two mixed stacks with the same represented amount', () => {
+    const chips = chipLayout(400, true);
+    expect(new Set(chips.map(chip => chip.x)).size).toBe(2);
+    expect(new Set(chips.map(chip => chip.src)).size).toBe(2);
+    expect(chips.reduce((sum, chip) => sum + Number(chip.src.match(/\/(\d+)\.webp$/)?.[1]), 0)).toBe(400);
+  });
+
+  it('builds a mixed center pile even for a single high denomination', () => {
+    const chips = chipLayout(1000, true, true);
+    expect(chips.filter(chip => chip.src.endsWith('/500.webp'))).toHaveLength(1);
+    expect(chips.filter(chip => chip.src.endsWith('/100.webp'))).toHaveLength(5);
+    expect(new Set(chips.map(chip => chip.x)).size).toBe(2);
+  });
+
+  it('bounds pile size while allowing an empty pot to have no sprites', () => {
+    expect(chipLayout(50_000_000, true)).toHaveLength(10);
+    expect(chipLayout(0, true)).toEqual([]);
   });
 });

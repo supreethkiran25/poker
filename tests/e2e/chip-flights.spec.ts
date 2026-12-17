@@ -32,9 +32,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect.poll(observedFrames).toBeGreaterThan(10);
       }
       const raise = page.getByRole('button', { name: /^(Raise to|Bet) ◈/ });
-      if (viewport.width < 500) {
-        await page.getByRole('button', { name: /^(Raise|Bet)$/ }).click();
-      }
+      await page.getByRole('button', { name: /^(Raise|Bet)$/ }).click();
       await page.getByRole('button', { name: 'Pot', exact: true }).click();
       const beforeRaise = await observedFrames();
       await raise.click();

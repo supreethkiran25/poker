@@ -5,19 +5,42 @@ const denominations = [
 
 type ChipSprite = { src: string; x: number; y: number };
 
-export function chipLayout(amount: number, multipleStacks = false) {
+export function chipLayout(amount: number, multipleStacks = false, spread = false) {
   let remaining = Math.floor(amount);
-  const stacks: string[][] = [[]];
+  const chips: string[] = [];
   const limit = multipleStacks ? 10 : 4;
   for (const [value, asset] of denominations) {
-    const count = Math.min(limit - stacks.flat().length, Math.floor(remaining / value));
-    for (let i = 0; i < count; i++) {
-      if (stacks.at(-1)!.length === (multipleStacks ? 5 : 4)) stacks.push([]);
-      stacks.at(-1)!.push(asset);
-    }
+    const count = Math.min(limit - chips.length, Math.floor(remaining / value));
+    chips.push(...Array<string>(count).fill(asset));
     remaining -= count * value;
-    if (stacks.flat().length === limit) break;
+    if (chips.length === limit) break;
   }
+  if (multipleStacks && spread && chips.length === 1) {
+    const denomination = denominations.findIndex(([, asset]) => asset === chips[0]);
+    const next = denominations[denomination + 1];
+    const smallest = denominations[denomination + 2];
+    if (next) {
+      const equivalent = denominations[denomination][0] / next[0];
+      chips.splice(0, 1, ...Array<string>(equivalent).fill(next[1]));
+      if (smallest) {
+        const replacement = next[0] / smallest[0];
+        chips.pop();
+        chips.push(...Array<string>(replacement).fill(smallest[1]));
+      }
+    }
+  } else if (multipleStacks && chips.length >= 2 && chips.every(asset => asset === chips[0])) {
+    const denomination = denominations.findIndex(([, asset]) => asset === chips[0]);
+    const smaller = denominations[denomination + 1];
+    if (smaller) {
+      const equivalent = denominations[denomination][0] / smaller[0];
+      if (chips.length - 1 + equivalent <= limit) {
+        chips.pop();
+        chips.push(...Array<string>(equivalent).fill(smaller[1]));
+      }
+    }
+  }
+  const split = multipleStacks && chips.length >= 3 ? Math.ceil(chips.length / 2) : chips.length;
+  const stacks = chips.length > split ? [chips.slice(0, split), chips.slice(split)] : [chips];
   return stacks.flatMap((stack, col) => stack.map((asset, layer): ChipSprite => ({
     src: `/game-assets/chips/${asset}.webp`,
     x: (col - (stacks.length - 1) / 2) * .76,

@@ -13,7 +13,10 @@ type Flight = ChipCue & {
   started: boolean;
 };
 
-export function ChipFlights({ room }: { room: string }) {
+export function ChipFlights({ room, onCollectingChange }: {
+  room: string;
+  onCollectingChange?: (collecting: boolean) => void;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -30,12 +33,20 @@ export function ChipFlights({ room }: { room: string }) {
     let frame = 0;
     let hand: number | undefined;
     let batchEnd = 0;
+    let collecting = false;
+
+    const setCollecting = (value: boolean) => {
+      if (value === collecting) return;
+      collecting = value;
+      onCollectingChange?.(value);
+    };
 
     const reset = () => {
       cancelAnimationFrame(frame);
       frame = 0;
       flights = [];
       batchEnd = 0;
+      setCollecting(false);
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, canvas.width, canvas.height);
     };
@@ -64,7 +75,7 @@ export function ChipFlights({ room }: { room: string }) {
         const ease = progress * progress * (3 - 2 * progress);
         const x = (flight.from.x + (flight.to.x - flight.from.x) * ease) * area.width;
         const y = (flight.from.y + (flight.to.y - flight.from.y) * ease) * area.height;
-        const chipWidth = flight.kind === 'wager' ? 28 : 38;
+        const chipWidth = 28;
         const chipHeight = chipWidth * 200 / 256;
         for (const chip of flight.artwork) {
           const sprite = sprites.get(chip.src);
@@ -75,6 +86,7 @@ export function ChipFlights({ room }: { room: string }) {
         }
         return true;
       });
+      if (collecting && !flights.some(flight => flight.kind === 'collect')) setCollecting(false);
       if (flights.length) frame = requestAnimationFrame(draw);
     };
 
@@ -103,9 +115,10 @@ export function ChipFlights({ room }: { room: string }) {
         const nextFlights = cues.filter(cue => cue.kind === kind).flatMap((cue, index): Flight[] => {
           const seatNode = seats.find(seat => seat.dataset.chipSeat === cue.playerId);
           if (!seatNode) return [];
-          const seat = locate(seatNode.querySelector('[data-chip-balance] .v2-chips') ?? seatNode);
-          const wagerAnchor = seatNode.querySelector('[data-chip-wager] .v2-chips');
-          const bet = wagerAnchor ? locate(wagerAnchor) : {
+          const balanceAnchor = seatNode.querySelector('[data-chip-balance]') ?? seatNode;
+          const seat = locate(balanceAnchor.querySelector('.v2-chips') ?? balanceAnchor);
+          const wagerAnchor = seatNode.querySelector('[data-chip-wager]');
+          const bet = wagerAnchor ? locate(wagerAnchor.querySelector('.v2-chips') ?? wagerAnchor) : {
             x: seat.x * .86 + pot.x * .14,
             y: seat.y * .86 + pot.y * .14,
           };
@@ -122,6 +135,7 @@ export function ChipFlights({ room }: { room: string }) {
         }
       }
       batchEnd = start;
+      if (flights.some(flight => flight.kind === 'collect')) setCollecting(true);
       if (flights.length && !frame) frame = requestAnimationFrame(draw);
     });
     document.addEventListener('visibilitychange', reset);
@@ -132,7 +146,7 @@ export function ChipFlights({ room }: { room: string }) {
       document.removeEventListener('visibilitychange', reset);
       motion.removeEventListener('change', reset);
     };
-  }, [room]);
+  }, [room, onCollectingChange]);
 
   return <canvas ref={ref} className="v2-chip-flights" aria-hidden="true" />;
 }

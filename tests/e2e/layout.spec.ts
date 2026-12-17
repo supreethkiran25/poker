@@ -66,19 +66,19 @@ test('ten occupied seats fit on the smallest phone', async ({page}) => {
   await page.getByRole('button', {name:'Done', exact:true}).click();
   await expect(page.getByText('10 of 10 seats filled')).toBeVisible();
   await page.getByRole('button',{name:'Start game'}).click();
-  await expect(page.locator('.felt-seat')).toHaveCount(10);
+  await expect(page.locator('.v2-seat')).toHaveCount(10);
   await page.getByRole('banner').getByRole('button', {name:'Table menu'}).click();
   await expect(page.getByRole('banner').getByRole('button', {name:'Leave table'})).toBeVisible();
   await page.getByRole('dialog', {name:'Table menu'}).getByRole('button', {name:'Close'}).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  const boxes = await page.locator('.felt-seat, .felt-community, .felt-hand').evaluateAll(nodes => nodes.map(node => {
+  const boxes = await page.locator('.v2-seat, .v2-community, .v2-local-cards').evaluateAll(nodes => nodes.map(node => {
     const rect = node.getBoundingClientRect();
-    return { left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom };
+    return { seat: node.classList.contains('v2-seat'), left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom };
   }));
   for (const [i, box] of boxes.entries()) {
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(320);
-    if (i < 10) {
+    if (box.seat) {
       expect(box.right - box.left).toBeGreaterThanOrEqual(44);
       expect(box.bottom - box.top).toBeGreaterThanOrEqual(44);
     }
