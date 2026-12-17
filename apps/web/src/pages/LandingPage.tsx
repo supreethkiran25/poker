@@ -332,9 +332,6 @@ export function LandingPage(props: LandingProps) {
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
-      {section === 'home' && !props.activeTable && <section className="club-profile">
-        <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
-      </section>}
       {section === 'tables' && !props.activeTable && props.onOpenPresets && <section className="club-profile">
         <button className="club-button" onClick={() => start(() => props.onOpenPresets?.())}>Table presets</button>
       </section>}

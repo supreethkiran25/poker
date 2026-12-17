@@ -26,19 +26,15 @@ export function GameLobby({
       <section className="gl-stage" aria-label="PokerCircle Club">
         <div className="gl-stage-copy">
           <h2>PokerCircle Club</h2>
-          <p>Private tables, voice chat &amp; friends — free in your browser.</p>
           <button type="button" className="club-button club-primary gl-cta" onClick={onPlayWithFriends}>
             <Plus size={18} /> Play with Friends
           </button>
-        </div>
-        <div className="gl-stage-art" aria-hidden="true">
-          <img src="/game-assets/table-desktop.svg" alt="" className="gl-table-art" />
         </div>
       </section>
 
       <section className="gl-modes" aria-label="Game modes">
         {modes.map((m) => (
-          <button key={m.id} type="button" className="gl-tile" onClick={m.onClick} data-mode={m.id}>
+          <button key={m.id} type="button" className="gl-tile" onClick={m.onClick} data-mode={m.id} aria-label={m.id === 'practice' ? 'Practice with bots' : undefined}>
             <img src={m.img} alt="" className="gl-tile-art" aria-hidden="true" />
             <div className="gl-tile-body">
               <strong className="gl-tile-label">{m.label}</strong>
