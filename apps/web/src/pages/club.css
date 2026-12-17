@@ -245,3 +245,23 @@ dl.club-rule-list { padding-inline-start: 0; }
   appearance: none;
   -webkit-appearance: none;
 }
+
+/* ── PokerCircle 2.0 Top Game HUD (replaces permanent left sidebar on desktop) ── */
+@media (min-width: 721px) {
+  .club-shell { grid-template-columns: 1fr; }
+  .club-rail { display: none; }
+}
+.club-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.club-top-left { display: flex; align-items: center; gap: 18px; }
+.club-brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 750; font-size: 16px; color: #f0d497; }
+.club-top-nav { display: flex; align-items: center; gap: 6px; }
+.club-top-tab { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: #b8c7bc; font-size: 13px; font-weight: 600; cursor: pointer; }
+.club-top-tab[aria-current="page"] { background: rgba(240, 212, 151, 0.14); border-color: rgba(240, 212, 151, 0.35); color: #f0d497; }
+.club-top-right { display: flex; align-items: center; gap: 8px; }
+.club-hud-pill { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 999px; background: #161f1b; border: 1px solid rgba(255,255,255,0.1); color: #dce7de; font-size: 12px; font-weight: 600; cursor: pointer; }
+.club-hud-badge { padding: 1px 5px; border-radius: 999px; background: #f0d497; color: #1b160c; font-size: 10px; font-weight: 800; }
+.club-hud-chips { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; background: #161f1b; border: 1px solid rgba(240, 212, 151, 0.3); color: #f0d497; font-size: 13px; }
+@media (max-width: 720px) {
+  .club-top-nav { display: none; }
+  .club-hud-pill span { display: none; }
+}

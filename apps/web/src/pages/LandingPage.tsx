@@ -1,3 +1,4 @@
+import { Bell, Users } from 'lucide-react';
 import { InboxSheet, useInbox } from '../components/InboxSheet.js';
 import { PokerTutorial } from '../components/PokerTutorial.js';
 import { SoundSettings } from '../components/SoundSettings.js';
@@ -281,8 +282,18 @@ export function LandingPage(props: LandingProps) {
     </aside>
     <main className="club-main">
       <header className="club-top">
-        <div><div className="club-mobile-brand"><Spade size={16} fill="currentColor"/> PokerCircle</div><h1>{destinations.find(item => item.id === section)?.label}</h1></div>
-        <button className="club-user" onClick={() => navigate('/profile')} aria-label="Open profile"><Avatar avatar={avatar}/><span>{guestReady ? playerName : 'Guest'}</span></button>
+        <div className="club-top-left">
+          <div className="club-brand"><Spade size={18} fill="currentColor"/> PokerCircle</div>
+          <nav className="club-top-nav" aria-label="Primary">
+            {destinations.map(item => <button key={item.id} className="club-top-tab" aria-current={section === item.id ? 'page' : undefined} onClick={() => navigate(item.path)}><item.icon size={15}/> {item.label}</button>)}
+          </nav>
+        </div>
+        <div className="club-top-right">
+          {props.friendsSocket && <button className="club-hud-pill" onClick={() => start(() => setPanel('friends'))} aria-label="Open friends"><Users size={15}/><span>Friends</span></button>}
+          {props.inboxSocket && <button className="club-hud-pill" onClick={() => start(() => { void inbox.update(); setPanel('inbox'); })} aria-label="Notifications"><Bell size={15}/>{inbox.unread > 0 && <span className="club-hud-badge">{inbox.unread}</span>}</button>}
+          <div className="club-hud-chips" title="Virtual credits"><Coins size={15}/><strong>{connected ? coins.toLocaleString('en-IN') : '—'}</strong></div>
+          <button className="club-user" onClick={() => navigate('/profile')} aria-label="Open profile"><Avatar avatar={avatar}/><span>{guestReady ? playerName : 'Guest'}</span></button>
+        </div>
       </header>
       {connection === 'inactive' && <div className="club-notice" role="status"><p>Your guest profile, credits and history are saved.</p><button className="club-button club-primary" onClick={props.onRecoverGuest}>Restore guest profile</button></div>}
       {connection === 'expired' && <div className="club-notice" role="status"><p>This browser no longer has a valid credential for your guest profile.</p><button className="club-button" onClick={props.onStartNewGuest}>Start a new guest session</button></div>}
@@ -293,7 +304,7 @@ export function LandingPage(props: LandingProps) {
       </div>}
       {props.inviteCode && <div className="club-notice"><p>Invite to table {props.inviteCode}</p><button className="club-button club-primary" onClick={() => start(props.onOpenJoin)}>Open invite</button></div>}
       {(section === 'home' || section === 'tables') && <>
-        {section === 'home' && <div className="club-balance"><span><Coins size={17}/> Virtual credits</span><strong>{connected ? coins.toLocaleString('en-IN') : '—'}</strong>{connected && coins === 0 && <button className="club-button" onClick={reload100kCoins}>Claim free refill</button>}</div>}
+        {section === 'home' && connected && coins === 0 && <div className="club-balance"><button className="club-button" onClick={reload100kCoins}>Claim free refill</button></div>}
         {props.activeTable ? <section className="club-hero" aria-labelledby="resume-title"><div className="club-hero-body">
           <h2 id="resume-title">{props.activeTable.title}</h2><p>Your seat is still open.</p>
           <button className="club-button club-primary" onClick={props.activeTable.resume}><ArrowRight size={18}/> Resume table</button>
@@ -312,14 +323,6 @@ export function LandingPage(props: LandingProps) {
         <p>A friend invited you to a table.</p>
         <button className="club-button" onClick={() => start(() => { setNewInvitation(false); setPanel('friends'); })}>View invitation</button>
       </div>}
-      {section === 'home' && props.friendsSocket && <section className="club-profile">
-        <button className="club-button" onClick={() => start(() => setPanel('friends'))}>Open friends</button>
-      </section>}
-      {section === 'home' && props.inboxSocket && <section className="club-profile">
-        <button className="club-button" onClick={() => start(() => { void inbox.update(); setPanel('inbox'); })}>
-          Notifications{inbox.unread > 0 ? ` (${inbox.unread} unread)` : ''}
-        </button>
-      </section>}
       {section === 'home' && !props.activeTable && <section className="club-profile">
         <button className="club-button" onClick={() => start(() => setPanel('tutorial'))}>Learn Hold’em</button>
       </section>}
