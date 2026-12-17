@@ -26,7 +26,7 @@ export function GameLobby({
       <section className="gl-stage" aria-label="PokerCircle Club">
         <div className="gl-stage-copy">
           <h2>PokerCircle Club</h2>
-          <button type="button" className="club-button club-primary gl-cta" onClick={onPlayWithFriends}>
+          <button type="button" className="club-button club-primary gl-cta" onClick={onPlayWithFriends} aria-label="Create table">
             <Plus size={18} /> Play with Friends
           </button>
         </div>
