@@ -265,3 +265,15 @@ dl.club-rule-list { padding-inline-start: 0; }
   .club-top-nav { display: none; }
   .club-hud-pill span { display: none; }
 }
+
+/* ── 4-Column Desktop / 2-Column Mobile Mode Tiles ── */
+.club-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .club-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
