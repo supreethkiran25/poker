@@ -492,3 +492,9 @@
 .table-screen[data-scene="true"][data-mobile="false"] .bet-quick-actions .bet-all-in {
   order: 3;
 }
+
+.v2-seat:focus-visible {
+  outline: 2px solid #f0d497;
+  outline-offset: 3px;
+  border-radius: 12px;
+}

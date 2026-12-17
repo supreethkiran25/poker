@@ -130,3 +130,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.gl-tile:focus-visible,
+.gl-cta:focus-visible {
+  outline: 2px solid #f0d497;
+  outline-offset: 2px;
+}
