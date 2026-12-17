@@ -24,5 +24,6 @@ test('guest appearance persists after reload and applies to the table', async ({
   const practice = page.getByRole('dialog', { name: 'Practice with bots' });
   await practice.getByLabel('Opponents').selectOption('1');
   await practice.getByRole('button', { name: 'Start practice' }).click();
-  await expect(page.locator('.felt-surface')).toHaveCSS('background-color', 'rgb(30, 53, 81)');
+  await expect(page.locator('main[aria-label="Poker table"]')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-felt', 'midnight');
 });

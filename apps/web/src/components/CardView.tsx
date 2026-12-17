@@ -9,6 +9,7 @@ export interface CardViewProps {
   dealDelayMs?: number;
   isInteractive?: boolean;
   tiltDeg?: number;
+  animate?: 'deal' | 'reveal' | 'showdown';
 }
 
 // ── Exported SuitIcon for any components needing standalone suit pips ──
@@ -100,7 +101,9 @@ export const CardView: React.FC<CardViewProps> = ({
   dealDelayMs = 0,
   isInteractive = false,
   tiltDeg = 0,
+  animate,
 }) => {
+  const animationsEnabled = typeof localStorage === 'undefined' || localStorage.getItem('poker_animations_enabled') !== 'false';
   const isFaceDown = !card || ('hidden' in card && card.hidden === true);
   const visibleCard = card && !('hidden' in card) ? card : null;
   const rankStr = visibleCard ? getRankStr(visibleCard.rank) : '';
@@ -110,7 +113,8 @@ export const CardView: React.FC<CardViewProps> = ({
     role="img" aria-label={label}
     className={`play-card ${SIZE_CLASSES[size]} ${isFaceDown ? 'play-card-back' : ''} ${isInteractive ? 'play-card-hover' : ''}`}
     data-suit={suitStr} data-highlighted={isHighlighted} data-dimmed={isDimmed}
-    style={{ transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined, animationDelay: `${dealDelayMs}ms` }}
+    data-animate={animationsEnabled ? animate : undefined}
+    style={{ transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined, animationDelay: animationsEnabled && dealDelayMs ? `${dealDelayMs}ms` : undefined }}
   >
     {visibleCard ? <div className="play-card-face" aria-hidden="true">
       <span className="play-card-index">{rankStr}</span>

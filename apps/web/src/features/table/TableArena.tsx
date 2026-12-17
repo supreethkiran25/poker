@@ -5,6 +5,8 @@ import { CardView } from '../../components/CardView.js';
 import { calculateHandEquity } from '../../utils/handEquityCalculator.js';
 import { mobileSeatLayout } from './mobileSeats.js';
 import { TurnCountdown } from './TurnCountdown.js';
+import { Table3DScene } from './Table3DScene.js';
+import { TableCanvas } from './TableCanvas.js';
 import './table.css';
 
 const streetNames: Record<GamePublicState['phase'], string> = {
@@ -19,6 +21,18 @@ function includesCard(cards: Card[], target: Card) {
   return cards.some(card => card.suit === target.suit && card.rank === target.rank);
 }
 
+function ChipStack({ amount, size = 'sm' }: { amount: number; size?: 'sm' | 'md' }) {
+  if (amount <= 0) return null;
+  const count = amount >= 1000 ? 3 : amount >= 200 ? 2 : 1;
+  return (
+    <span className={`chip-stack chip-stack-${size}`} aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="chip-disc" style={{ '--chip-i': i } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
 function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
   player: PlayerPublicState; game: GamePublicState; local?: boolean; talking: boolean; locallyMuted?: boolean; onInspect?: () => void;
 }) {
@@ -31,10 +45,11 @@ function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
   const SeatElement = onInspect ? 'button' : 'div';
   return <SeatElement type={onInspect ? 'button' : undefined} onClick={onInspect}
     aria-label={onInspect ? `Player details for ${local ? 'you' : player.name}` : undefined}
-    className="felt-seat" data-turn={isTurn} data-local={Boolean(local)} data-winner={Boolean(winner)}>
+    className="felt-seat" data-turn={isTurn} data-local={Boolean(local)} data-winner={Boolean(winner)}
+    data-disconnected={!isConnected} data-sitting-out={player.sittingOut} data-folded={hasFolded}>
     <span className="felt-seat-line">
       <span className="felt-avatar" data-speaking={talking} aria-hidden="true">{player.isBot ? <Bot size={15}/> : avatar}</span>
-      <span className="felt-name" title={player.name}>{local ? 'You' : player.name}<small>{formatChips(player.chips)}</small></span>
+      <span className="felt-name" title={player.name}>{local ? 'You' : player.name}<small><ChipStack amount={player.chips} size="sm" />{formatChips(player.chips)}</small></span>
       {!isConnected && <span aria-label="Disconnected"><WifiOff size={13}/></span>}
       {locallyMuted && <span aria-label="Voice muted" title="Voice muted"><VolumeX size={13}/></span>}
       {talking && <span className="voice-sr-only">Speaking</span>}
@@ -42,9 +57,9 @@ function Seat({ player, game, local, talking, locallyMuted, onInspect }: {
     <span className="felt-seat-detail">
       {seatIndex === game.dealerSeat && <abbr title="Dealer" aria-label="Dealer">D</abbr>}
       {blind && <abbr title={blind === 'BB' ? 'Big blind' : 'Small blind'}>{blind}</abbr>}
-      {winner && <strong className="felt-winner-label">Winner</strong>}
+      {winner && <strong className="felt-winner-label">+{formatChips(winner.amount)}</strong>}
       {action && <span>{action}</span>}
-      {currentBet > 0 && <span title="Committed chips">{formatChips(currentBet)}</span>}
+      {currentBet > 0 && <span className="felt-bet-pill" title="Committed chips"><ChipStack amount={currentBet} size="sm" />{formatChips(currentBet)}</span>}
     </span>
   </SeatElement>;
 }
@@ -56,6 +71,12 @@ export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, m
   const ordered = game.players.filter(player => player.id !== myPlayerId)
     .sort((a, b) => ((a.seatIndex - (me?.seatIndex ?? 0) + 10) % 10) - ((b.seatIndex - (me?.seatIndex ?? 0) + 10) % 10));
   const seating = useRef<{ hand: number; seats: number[] }>();
+  const seenHandRef = useRef<number>(game.handNumber);
+  const seenBoardRef = useRef<number>(game.communityCards.length);
+  const isNewHand = seenHandRef.current !== game.handNumber;
+  const prevBoardCount = isNewHand ? 0 : seenBoardRef.current;
+  seenHandRef.current = game.handNumber;
+  seenBoardRef.current = game.communityCards.length;
   if (seating.current?.hand !== game.handNumber) {
     seating.current = { hand: game.handNumber, seats: ordered.map(player => player.seatIndex) };
   }
@@ -81,7 +102,8 @@ export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, m
 
   return <main className="felt-arena" aria-label="Poker table">
     <div className="felt-layout" data-seat-count={occupiedSlots.length + 1}>
-      <div className="felt-surface" aria-hidden="true"><div/></div>
+      {mobile ? <TableCanvas game={game} /> : <Table3DScene game={game} />}
+      <div className="felt-surface" aria-hidden="true" style={{ opacity: 0 }}><div/></div>
       <div className="felt-opponents" aria-label="Opponents">
         {ordered.map((player, i) => {
           const [column,row] = positions[i];
@@ -96,16 +118,22 @@ export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, m
             '--mobile-seat-span': mobileRow === 1 ? topSpan : mobileRow === 4 ? 3 : 4,
           } as CSSProperties}>
             <Seat player={player} game={game} talking={Boolean(speakingPeers[player.id])} locallyMuted={Boolean(mutedPeers[player.id])} onInspect={onInspect && (() => onInspect(player))}/>
-            {cards.length > 0 && <div className="felt-reveal" data-hidden={!reveal}>{cards.map((card, index) => <CardView key={index} card={card} size="xs" isDimmed={player.hasFolded} isHighlighted={!('hidden' in card) && includesCard(winningCards,card)}/>)}</div>}
+            {cards.length > 0 && <div className="felt-reveal" data-hidden={!reveal}>{cards.map((card, index) => <CardView key={`${game.handNumber}-${player.id}-${index}-${reveal ? 'r' : 'h'}`} card={card} size="xs" isDimmed={player.hasFolded} isHighlighted={!('hidden' in card) && includesCard(winningCards,card)} animate={reveal ? 'showdown' : isNewHand ? 'deal' : undefined} dealDelayMs={reveal ? index * 50 : (i * 2 + index) * 45}/>)}</div>}
           </div>;
         })}
       </div>
       <div className="felt-board">
-        <div className="felt-street"><span>{streetNames[game.phase]}</span><strong>{complete && winners.length ? `${formatChips(winners.reduce((total, winner) => total + winner.amount, 0))} awarded` : `${formatChips(game.pot)} pot`}</strong></div>
+        <div className="felt-street">
+          <span>{streetNames[game.phase]}</span>
+          {game.pot > 0 && <ChipStack amount={game.pot} size="md" />}
+          <strong>{complete && winners.length ? `${formatChips(winners.reduce((total, winner) => total + winner.amount, 0))} awarded` : `${formatChips(game.pot)} pot`}</strong>
+          {game.sidePots.length > 0 && <span className="felt-side-pots">{game.sidePots.map((sp, idx) => <span key={idx} className="felt-side-pot">Side {idx + 1}: {formatChips(sp.amount)}</span>)}</span>}
+        </div>
         <div className="felt-community" aria-label="Community cards">
           {Array.from({ length: 5 }, (_, i) => {
             const card = game.communityCards[i];
-            return card ? <CardView key={i} card={card} isHighlighted={includesCard(boardWinners,card)} /> : <span key={i} className="felt-slot" aria-hidden="true"/>;
+            const isNewBoardCard = Boolean(card) && i >= prevBoardCount;
+            return card ? <CardView key={`${game.handNumber}-board-${i}`} card={card} isHighlighted={includesCard(boardWinners,card)} animate={isNewBoardCard ? 'reveal' : undefined} dealDelayMs={isNewBoardCard && i < 3 ? i * 75 : 0} /> : <span key={i} className="felt-slot" aria-hidden="true"/>;
           })}
         </div>
         {!mobile && !complete && <p className="felt-turn">
@@ -115,7 +143,7 @@ export function TableArena({ game, myPlayerId, speakingPeers, mutedPeers = {}, m
         </p>}
       </div>
       {me && <section className="felt-self" aria-label="Your hand">
-        <div className="felt-hand">{(!me.hasFolded || foldedVisible) && me.holeCards.map((card, i) => <CardView key={i} card={card} isDimmed={me.hasFolded} isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)}/>)}</div>
+        <div className="felt-hand">{(!me.hasFolded || foldedVisible) && me.holeCards.map((card, i) => <CardView key={`${game.handNumber}-me-${i}`} card={card} isDimmed={me.hasFolded} isHighlighted={!('hidden' in card) && includesCard(myWinningCards, card)} animate={isNewHand ? 'deal' : undefined} dealDelayMs={i * 70}/>)}</div>
         <div><Seat player={me} game={game} local talking={Boolean(speakingPeers[me.id])} onInspect={onInspect && (() => onInspect(me))}/>{equity && <p className="felt-equity">{Math.round(equity.winPercent)}% estimated equity</p>}</div>
       </section>}
     </div>

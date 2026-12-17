@@ -10,7 +10,10 @@ import { useEffect, useState } from 'react';
 import type { GamePublicState, RoomPublicState, ActionType, RoomConfig, BotPersonality, BotDifficulty } from '@poker/shared';
 import { formatChips } from '@poker/shared';
 import { ArrowLeft, BookOpen, Bot, History, House, LoaderCircle, LogOut, MessageSquare, Mic, MicOff, MoreHorizontal, Receipt, Settings, Share2 } from 'lucide-react';
+import { soundManager } from '../audio/sound-manager.js';
 import { TableArena } from '../features/table/TableArena.js';
+import { GameArenaV2 } from '../features/table/GameArenaV2.js';
+
 import { ActionBar } from './ActionBar.js';
 import { AddBotModal } from './AddBotModal.js';
 import { GameSummaryModal } from './GameSummaryModal.js';
@@ -67,6 +70,10 @@ export function PokerTable({
 }: PokerTableProps) {
   const mobile = useMobileLayout();
   const [inspectedId, setInspectedId] = useState<string>();
+  const someoneSpeaking = Object.values(speakingPeers).some(Boolean);
+  useEffect(() => {
+    soundManager.setVoiceDucking(someoneSpeaking);
+  }, [someoneSpeaking]);
   const inspected = gameState.players.find(player => player.id === inspectedId);
   const [panel, setPanel] = useState<Panel>();
   const [copyState, setCopyState] = useState('');
@@ -114,7 +121,11 @@ export function PokerTable({
         </button>
       </div>
     </header>
-    <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
+    {typeof localStorage !== 'undefined' && localStorage.getItem('poker_legacy_arena') === 'true' ? (
+      <TableArena game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
+    ) : (
+      <GameArenaV2 game={gameState} myPlayerId={myPlayerId} speakingPeers={speakingPeers} mutedPeers={participantAudio?.muted} mobile={mobile} onInspect={player => setInspectedId(player.id)}/>
+    )}
     <footer className="table-actions" data-complete={complete}>
       {mobile && !complete && actingPlayer && <div className="table-waiting">
         <span role={actionPending ? 'status' : undefined}>{actionPending ? 'Sending action…' : actingPlayer.id === myPlayerId ? 'Your turn' : `${actingPlayer.name} to act`}</span>

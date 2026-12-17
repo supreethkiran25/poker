@@ -476,6 +476,7 @@ export interface RoomPublicState {
   }[];
   createdAt: number;
   nextHandReadyPlayerIds?: string[];
+  pausedBetweenHands?: boolean;
   ledger?: PlayerLedgerEntry[];
   ledgerSummary?: RoomLedgerSummary;
 }

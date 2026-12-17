@@ -286,7 +286,10 @@ export function useSocket() {
       const me = state.players.find((p) => p.id === myId);
 
       // Turn alert: Gentle casino chime when action lands on me
-      if (prevState && state.handNumber !== prevState.handNumber && me?.holeCards.length) soundManager.playCardDeal();
+      if (prevState && state.handNumber !== prevState.handNumber) {
+        soundManager.playShuffle();
+        if (me?.holeCards.length) soundManager.playCardDeal();
+      }
       if (prevState && me?.isTurn && !prevIsTurnRef.current) {
         soundManager.playTurnAlert();
         soundManager.pulseTurn();
@@ -582,6 +585,7 @@ export function useSocket() {
         else if (type === 'all-in') soundManager.playAllInChips();
         else if (type === 'raise' || type === 'bet') soundManager.playRaiseChips(amount);
         else soundManager.playCallChips(amount);
+        soundManager.playActionConfirm();
       }
     });
   }, [roomState]);

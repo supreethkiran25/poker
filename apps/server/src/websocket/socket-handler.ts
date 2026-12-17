@@ -790,6 +790,7 @@ export function registerSocketHandlers(io: Server): void {
 
     const hostCommand = z.discriminatedUnion('action', [
       z.object({ action: z.literal('lock'), locked: z.boolean() }),
+      z.object({ action: z.literal('pause'), paused: z.boolean() }),
       z.object({ action: z.literal('capacity'), seats: z.number().int().min(2).max(10) }),
       z.object({ action: z.enum(['remove', 'transfer']), target: z.uuid() }),
     ]);
@@ -804,6 +805,8 @@ export function registerSocketHandlers(io: Server): void {
       const change = parsed.data;
       if (change.action === 'lock') {
         room.locked = change.locked;
+      } else if (change.action === 'pause') {
+        room.setPausedBetweenHands(change.paused);
       } else if (change.action === 'capacity') {
         if (room.engine.isHandInProgress()) return reply({ error: 'Wait until the hand ends before changing seat capacity.' });
         if (change.seats < room.players.size) return reply({ error: 'Capacity cannot be below the occupied seat count.' });
