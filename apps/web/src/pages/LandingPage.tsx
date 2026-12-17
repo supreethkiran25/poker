@@ -1,4 +1,5 @@
 import { Bell, Users } from 'lucide-react';
+import { GameLobby } from '../components/GameLobby.js';
 import { InboxSheet, useInbox } from '../components/InboxSheet.js';
 import { PokerTutorial } from '../components/PokerTutorial.js';
 import { SoundSettings } from '../components/SoundSettings.js';
@@ -308,7 +309,15 @@ export function LandingPage(props: LandingProps) {
         {props.activeTable ? <section className="club-hero" aria-labelledby="resume-title"><div className="club-hero-body">
           <h2 id="resume-title">{props.activeTable.title}</h2><p>Your seat is still open.</p>
           <button className="club-button club-primary" onClick={props.activeTable.resume}><ArrowRight size={18}/> Resume table</button>
-        </div></section> : <><section className="club-hero" aria-labelledby="private-title">
+        </div></section> : section === 'home' ? (
+          <GameLobby
+            onPlayWithFriends={() => start(props.onOpenCreate)}
+            onJoinTable={() => start(props.onOpenJoin)}
+            onPractice={() => start(() => setPanel('practice'))}
+            onTournaments={() => start(() => setPanel('tournaments'))}
+            onClubs={() => start(() => setPanel('clubs'))}
+          />
+        ) : <><section className="club-hero" aria-labelledby="private-title">
           <div className="club-hero-body"><h2 id="private-title">Private tables</h2><p>Set the blinds, invite your friends and play Texas Hold’em.</p><button className="club-button club-primary" onClick={() => start(props.onOpenCreate)}><Plus size={20}/> Create table</button></div>
           <div className="club-hero-art" aria-hidden="true"><div className="club-hero-oval"/><div className="club-hero-card club-card-heart"><b>K</b><span>♥</span></div><div className="club-hero-card club-card-spade"><b>A</b><span>♠</span></div></div>
         </section>

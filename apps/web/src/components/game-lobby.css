@@ -1,0 +1,118 @@
+.gl-root {
+  display: grid;
+  gap: 14px;
+}
+
+.gl-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 210px;
+  padding: 22px 26px;
+  border-radius: 20px;
+  border: 1px solid rgba(240, 212, 151, 0.28);
+  background: linear-gradient(105deg, rgba(14, 24, 20, 0.92) 0%, rgba(19, 60, 48, 0.72) 55%, rgba(14, 24, 20, 0.5) 100%),
+    url('/game-assets/lounge-desktop.jpg') center / cover no-repeat;
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.gl-stage-copy {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  z-index: 1;
+}
+
+.gl-stage-copy h2 {
+  margin: 0;
+  font-size: clamp(24px, 3.2vw, 38px);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  color: #f4f7f4;
+}
+
+.gl-stage-copy p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #cbd9cf;
+  max-width: 32ch;
+}
+
+.gl-cta {
+  padding: 10px 18px;
+  font-weight: 750;
+}
+
+.gl-stage-art {
+  height: 160px;
+  display: grid;
+  place-items: center;
+}
+
+.gl-table-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.gl-modes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gl-tile {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #151e1a;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #eef2ee;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.gl-tile:hover {
+  border-color: rgba(240, 212, 151, 0.45);
+  transform: translateY(-1px);
+}
+
+.gl-tile-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(240, 212, 151, 0.12);
+  color: #f0d497;
+  display: grid;
+  place-items: center;
+}
+
+.gl-tile-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gl-tile-sub {
+  font-size: 12px;
+  color: #9ab0a2;
+}
+
+@media (max-width: 720px) {
+  .gl-stage {
+    grid-template-columns: 1fr;
+    padding: 16px;
+    min-height: 165px;
+  }
+  .gl-stage-art {
+    display: none;
+  }
+  .gl-modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
